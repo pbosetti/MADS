@@ -1141,6 +1141,19 @@ int main(int argc, char **argv) {
   if (options_parsed.count("daemon")) {
     daemon = true;
   }
+  // The interactive loop polls stdin for key presses: without a terminal
+  // (launchd/systemd, nohup, `< /dev/null`) select() reports EOF as readable
+  // at once and the loop spins at 100% CPU. Behave as if -d was given.
+#ifdef _WIN32
+  if (!daemon && !_isatty(_fileno(stdin))) {
+#else
+  if (!daemon && !isatty(STDIN_FILENO)) {
+#endif
+    daemon = true;
+    dashboard.log(cout) << fg::yellow
+         << "stdin is not a terminal, running as daemon (as with -d)"
+         << fg::reset << endl;
+  }
   if (options_parsed.count("settings") != 0) {
     settings_path = options_parsed["settings"].as<string>();
   } else {
