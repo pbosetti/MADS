@@ -181,8 +181,8 @@ Two limits follow from what a subscription table can express, and are worth keep
 
 Wildcard entries are looked up under the literal prefix they actually subscribe at the ZMQ layer
 (`sensors/+/raw` is subscribed as `sensors/`), matching what **mads**(1) agents do at runtime. MADS's
-own internal subscriptions (`control`, and the `subscriptions` topic this query itself joins) are
-never reported as undeclared.
+own internal subscriptions (the reserved topics starting with `:`, such as `:control`, `:clocksync`
+and the `:subscriptions` topic this query itself joins) are never reported as undeclared.
 
 ## `--fix`
 

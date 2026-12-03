@@ -514,8 +514,8 @@ public:
    * This function subscribes the agent to CONTROL_TOPIC (":control"). If the agent
    * is not a subscriber starts a thread to handle remote control commands.
    *
-   * If the agent is also a subscriber, then the remote control is handled
-   * in the main loop by calling the remote_control() function.
+   * If the agent is also a subscriber, receive() handles the control
+   * messages itself: the main loop needs no extra call.
    *
    * @param threaded If true, the agent is NOT supposed to receive data (it is
    *        a pure sink) so messages are read on a searate thread
@@ -876,9 +876,9 @@ public:
   /**
    * @brief Handles remote control commands.
    *
-   * This function is called by the main loop to handle remote control commands.
-   * It checks if the last received message is a control message and acts
-   * accordingly.
+   * receive() calls it for every CONTROL_TOPIC message. It does not check the
+   * topic: never pass it other messages' payloads. Payloads without a string
+   * "cmd" are ignored.
    */
   void remote_control(std::string payload_str);
 

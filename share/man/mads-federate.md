@@ -28,9 +28,10 @@ own* broker settings. Which topics are relayed in each direction is controlled e
 **sub_topic** setting of each side's section: whatever side A subscribes to (from network A) is forwarded
 to network B, and vice versa. There is no separate topic-filtering option specific to **mads-federate**.
 
-Only JSON messages are relayed in this version (binary/blob payloads are not forwarded). The **control**
-and **agent_event** topics are never relayed, regardless of **sub_topic**, so that remote-control commands
-and agent lifecycle events stay local to their own network.
+Only JSON messages are relayed in this version (binary/blob payloads are not forwarded). The reserved
+topics, whose names start with `:` (**:control**, **:agent_event**, **:clocksync**, **:subscriptions**),
+are never relayed, regardless of **sub_topic**, so that remote-control commands, agent lifecycle
+events and clock synchronisation stay local to their own network.
 
 ## Loop prevention
 

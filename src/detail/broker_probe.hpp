@@ -114,7 +114,7 @@ probe_curve_handshake(const std::string &uri,
 /**
  * @brief Reads one live subscription table off a broker that was started
  * with `[broker] subscription_table = true`, by subscribing to the
- * `subscriptions` topic exactly as any ordinary agent would.
+ * `:subscriptions` topic exactly as any ordinary agent would.
  *
  * The table is a topic -> live-subscriber-count map, built by the broker
  * from its XPUB backend's own subscribe/unsubscribe notifications. It is

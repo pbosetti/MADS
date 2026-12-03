@@ -107,7 +107,7 @@ differences between hosts are real and silent.
 | `success` | Output is valid; publish it. |
 | `retry` | Nothing to say this tick (no complete frame yet, waiting for more input). Nothing is published, no error is recorded. **This is the normal idle path — not an error.** |
 | `warning` | Output is valid but degraded; it is published *with* your `_error` text attached under a `warning` key. |
-| `error` | This tick failed. Nothing goes out on the data topic; the message is emitted as an agent event on the `agent_event` topic. The agent keeps running. |
+| `error` | This tick failed. Nothing goes out on the data topic; the message is emitted as an agent event on the `:agent_event` topic. The agent keeps running. |
 | `critical` | Unrecoverable. The agent stops. Use only when continuing is meaningless (hardware gone, config invalid). |
 
 Always set `_error` to a human-readable message before returning `warning`,

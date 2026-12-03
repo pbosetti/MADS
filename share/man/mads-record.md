@@ -29,7 +29,8 @@ O(1) **mads bag info** and fast seeking; if **mads-record** is killed before it 
 (e.g. **SIGKILL**, a crash, a power loss), the file is still a valid, readable bag -- **mads-play**/
 **mads bag** fall back to a linear scan that recovers every complete record written so far.
 
-The administrative **control** and **agent_event** topics are never recorded, even under a catch-all
+The reserved administrative topics, whose names start with `:` (**:control**, **:agent_event**,
+**:clocksync**, **:subscriptions**), are never recorded, even under a catch-all
 **sub_topic** (e.g. **sub_topic = [""]**), mirroring **mads-federate**'s own rationale for excluding
 them from automatic relaying: capturing (and later replaying, via **mads-play**) a remote-control
 command such as **shutdown** would be a footgun, not a feature.

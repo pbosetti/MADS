@@ -1,3 +1,111 @@
+# Release v3.1.0
+
+This minor release lets the broker restart its whole fleet, turns the broker
+into a class that other software can embed, and gives the administrative
+topics a reserved `:` prefix. The rename changes what is on the wire: see
+*Compatibility*.
+
+## Compatibility
+
+- **Upgrade the broker and all agents together.** As with every minor
+  release, the settings handshake compares `MAJOR.MINOR`, so a 3.1 broker
+  refuses 3.0 agents. Agents started from a local settings file skip that
+  check: a 3.0 agent run that way never sees a 3.1 fleet restart or
+  shutdown. The plugin protocol stays at P9.
+- **The administrative topics are renamed** with a reserved `:` prefix:
+  `control` -> `:control`, `agent_event` -> `:agent_event`, `clocksync` ->
+  `:clocksync`, `subscriptions` -> `:subscriptions`. Update `sub_topic` lists
+  and scripts that name them (`mads-echo :subscriptions`;
+  `scripts/mads-command` now publishes on `:control`). `:` needs no quoting
+  in bash, zsh, PowerShell or cmd.exe. `logger_status`, `info` and
+  `metadata` keep their names. Every topic that starts with `:` is reserved:
+  `mads record` and `mads federate` skip them all (now including
+  `:subscriptions`), but a catch-all subscription (`""`) still receives
+  them, so do not start your own topics with `:`.
+- **Plugins and agents that filter on these topics need the matching
+  release:** `agents.plugin`, `monitor.plugin`, `validator.plugin` and
+  `mongodb.plugin` (which now stores agent events in the `:agent_event`
+  collection; older ones stay in `agent_event`; in `mongosh` write
+  `db.getCollection(":agent_event")`), and the FMU, Python, ONNX and
+  websockets agents, rebuilt against 3.1.
+- **Broker keys:** **P** now toggles pause and resume (the footer reads
+  *P resume* while paused); **R** is gone.
+- **`mads-broker -d` exits with status 1** when a settings worker fails
+  (previously 0).
+
+## New features
+
+### Fleet restart
+
+The broker can now tell every agent with remote control enabled to restart,
+so that the agents fetch their settings again: the way to make a running
+fleet pick up an edited `mads.ini`. Three ways to ask for it:
+
+- the **F** key in the interactive broker, after a Y/N confirmation;
+- SIGUSR1 (`kill -USR1 <pid>`, `systemctl kill -s USR1 mads-broker`), not
+  on Windows;
+- `mads-broker --restart-fleet[=URI]`, on every OS and for a broker that
+  runs as a service. It sends the new `restart_fleet` command to the
+  broker's settings socket (default: `settings_address` from the settings
+  file), honours `--crypto`, and exits 1 when no broker answers.
+
+See *KEYS*, *SIGNALS* and *FLEET RESTART* in **mads-broker**(1).
+
+### Embeddable broker
+
+`Mads::Broker` (`#include <mads/broker.hpp>`, in MadsCore) runs a complete
+broker inside another program: the XSUB/XPUB proxy, the settings service,
+ipc endpoints, CURVE, remote settings editing, service discovery and the
+settings watcher. `mads-broker` is now a terminal front end for it.
+
+```cpp
+Mads::Broker::Options opts;
+opts.settings_path = "mads.ini";
+Mads::Broker broker(opts);
+broker.on_log = [](Mads::Broker::Severity, std::string const &line) { ... };
+broker.start();          // throws std::runtime_error on a setup error
+broker.restart_fleet();  // also pause(), resume(), statistics()
+broker.stop();           // or let the destructor do it
+```
+
+Each `Broker` owns its ZeroMQ context, so several can run in one process on
+different ports. A failure inside a broker stops that broker only, never the
+host process.
+
+## Fixes
+
+- **FSM agents could restart on data messages.** The `mads fsm` template
+  passed every received message to `Agent::remote_control()`, so a data
+  payload with a `cmd` field acted as a command, and one without it made the
+  agent throw. `receive()` already handles `:control` messages, so the call
+  is gone: delete the `remote_control(...)` line from the loop of FSM agents
+  generated before.
+- **`Agent::remote_control()` ignores malformed commands.** A `:control`
+  message without a string `cmd` (e.g. `{}`) threw out of `receive()` and
+  stopped any remote-controlled agent.
+- **`mads doctor --graph-live`** no longer reports `:clocksync` as an
+  undeclared subscription.
+- **mads-broker:** a settings socket that cannot be bound is reported
+  instead of ending in an uncaught exception, and the daemon start line
+  shows the real PID on Windows.
+
+## For developers
+
+- `mads.hpp` has `CONTROL_TOPIC` and `SUBSCRIPTIONS_TOPIC` next to
+  `METADATA_TOPIC` and `CLOCKSYNC_TOPIC` (whose values changed), and
+  `Mads::is_reserved_topic(topic)`. Use them instead of string literals;
+  code that must still build against 3.0 can add
+  `#ifndef CONTROL_TOPIC` / `#define CONTROL_TOPIC "control"`. Plugins do
+  not see `mads.hpp` and need the literal `":agent_event"`.
+- The remote settings-editing service moved from `mads_ini_core` into
+  MadsCore, with the broker.
+
+## Not in this release
+
+No Windows service (SCM) integration: on Windows, use `--restart-fleet`.
+No `ExecReload=` in the systemd unit template, and no warning yet when a
+user topic starts with `:`.
+
 # Release v3.0.0
 
 This major release adds a local transport (ipc sockets and shared memory) for

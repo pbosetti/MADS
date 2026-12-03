@@ -84,8 +84,8 @@ int main(int argc, char *argv[]) {
   });
   fsm.run([&](FsmData &s) {
     // here put everything that shall run at each loop iteration
+    // (receive() itself acts on remote-control messages)
     data.agent->receive(non_blocking);
-    data.agent->remote_control(get<1>(data.agent->last_message()));
   });
 
   // Shutdown procedure

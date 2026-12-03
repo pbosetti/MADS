@@ -5,13 +5,13 @@
 
 # SYNOPSIS
 
-**mads-broker** [**\-s, \-\-settings** *arg*] [**\-r, \-\-room** [*room*]] [**\-d, \-\-daemon**] [**\-\-crypto[=arg]**] [**\-\-keys_dir[=arg]**] [**\-v, \-\-version**] [**\-h, \-\-help**]
+**mads-broker** [**\-s, \-\-settings** *arg*] [**\-r, \-\-room** [*room*]] [**\-d, \-\-daemon**] [**\-\-crypto[=arg]**] [**\-\-keys_dir[=arg]**] [**\-\-restart-fleet[=uri]**] [**\-v, \-\-version**] [**\-h, \-\-help**]
 
 # DESCRIPTION
 
 **mads-broker** is the broker for the MADS network. It is a server that listens for incoming connections from sources and sinks and routes messages between them. It also provides a centralized INI file for configurating each agent/client.
 
-The broker will watch for changes to the INI file, automatically reload it, and provide updated settings to newly connecting agents. Agents already running will only update the settings upon relaunch.
+The broker will watch for changes to the INI file, automatically reload it, and provide updated settings to newly connecting agents. Agents already running will only update the settings upon relaunch: a fleet restart relaunches them all at once (see FLEET RESTART).
 
 Note that if you change broker's settings in the INI file, then you want to also relaunch the broker itself.
 
@@ -32,11 +32,66 @@ Note that if you change broker's settings in the INI file, then you want to also
 **\-\-keys_dir[=arg]**
 : the path of the directory where to search for key files. Default to the `etc` directory under the mads prefix directory (`mads -p`).
 
+**\-\-restart-fleet[=uri]**
+:  Do not start a broker: ask the one running at *uri* to restart its fleet
+   (see FLEET RESTART) and exit, with status 0 when it agreed and 1 when no
+   broker answered or it predates the command. Without *uri*, the
+   `settings_address` from the settings file (**\-s**) is used, with a `*`
+   host replaced by `localhost`. With **\-\-crypto** (and **\-\-keys_dir**) the
+   request is encrypted with the `client` keypair, as an agent's would be.
+
 **\-v**, **\-\-version**
 : show version information.
 
 **\-h**, **\-\-help**
 :  show summary of options.
+
+# KEYS
+
+Run interactively (stdin is a terminal and **\-d** is not given), the broker
+shows a dashboard and reads single keys:
+
+**P**
+:  Pause or resume forwarding messages. While paused the footer reads
+   *P resume*; messages published meanwhile are queued, within the sockets'
+   high-water marks, and delivered on resume.
+
+**F**
+:  Restart the fleet (see FLEET RESTART). The footer first asks *Restart the
+   whole fleet? Y/N*: **Y** confirms, any other key cancels.
+
+**I**
+:  Show or hide the traffic counters.
+
+**N**
+:  Show the next settings URL in the footer.
+
+**X**
+:  Quit, then start the broker again (not on Windows).
+
+**Q**
+:  Quit cleanly. CTRL-C exits at once instead, without cleaning up.
+
+# SIGNALS
+
+**SIGINT**, **SIGTERM**
+:  In daemon mode, an orderly shutdown, as **Q**.
+
+**SIGUSR1**
+:  Restart the fleet, without asking (not on Windows: use
+   **\-\-restart-fleet** there). E.g. `kill -USR1 <pid>`, or
+   `systemctl kill -s USR1 mads-broker` for a broker run as a service.
+
+# FLEET RESTART
+
+A fleet restart publishes `{"cmd": "restart"}` on the reserved `:control`
+topic: every agent that enables remote control exits and starts again,
+fetching its settings anew. It is the way to make a running fleet pick up an
+edited settings file. There are three ways to ask for it: the **F** key,
+SIGUSR1, and `mads-broker --restart-fleet`, which sends the `restart_fleet`
+command to the settings socket and works on every OS, also when the broker
+runs as a service. While the broker is paused, the restart goes out on
+resume.
 
 # SETTINGS
 
@@ -113,18 +168,18 @@ unedited settings file behaves exactly as before they existed.
 
 **subscription_table** (`[broker]`, boolean, default `false`)
 :  When enabled, the broker publishes a live topic -> subscriber-count table
-   on the `subscriptions` topic every second (an ordinary MADS message, e.g.
-   readable with `mads-echo subscriptions`), derived from the XPUB backend's
+   on the reserved `:subscriptions` topic every second (an ordinary MADS
+   message, e.g. readable with `mads-echo :subscriptions`), derived from the XPUB backend's
    own subscribe/unsubscribe notifications. **Off by default because it has a
    real cost while running**: it requires wiring a capture socket into the
    broker's proxy, which receives a copy of *every* message the broker
    forwards, not just subscription frames. An unmigrated agent that happens
-   to subscribe to `subscriptions` simply ignores the unrecognised topic; no
+   to subscribe to `:subscriptions` simply ignores the unrecognised topic; no
    settings-contract change is involved. Works the same with **\-\-crypto**: the
    table's publisher rejoins the frontend over an internal `inproc` endpoint,
    which carries no ZMTP handshake, so it needs no CURVE credentials of its
    own. Subscribers still do -- read the topic exactly as any other encrypted
-   agent would, e.g. `mads-echo --crypto subscriptions`.
+   agent would, e.g. `mads-echo --crypto :subscriptions`.
 
 **settings_workers** (`[broker]`, integer, default `2`)
 :  Number of worker threads answering settings requests behind a ROUTER

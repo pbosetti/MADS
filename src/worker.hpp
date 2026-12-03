@@ -45,7 +45,7 @@ public:
    * (ZMQ_DEVELOPMENT.md §4.1). It used to be an unbounded blocking recv(),
    * so an idle worker -- one whose dealer simply had no work -- sat inside
    * pull() indefinitely and never got back to its subscriber socket: a
-   * fleet-wide `control` shutdown/restart from the broker never arrived,
+   * fleet-wide `:control` shutdown/restart from the broker never arrived,
    * and neither did ordinary subscribed traffic. (A local Ctrl-C did get
    * through, but only because the signal interrupted the blocking recv()
    * with EINTR, which surfaced as an exception out of the agent's loop.)

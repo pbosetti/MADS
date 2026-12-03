@@ -83,7 +83,7 @@ Useful during bring-up:
    disagree; the settings section is chosen by the agent name regardless, so
    this usually means the file was renamed after being built.
 6. **Nothing in the logs when a tick fails.** `error` returns publish to the
-   `agent_event` topic, not the data topic. Subscribe to `agent_event` (or run
+   `:agent_event` topic, not the data topic. Subscribe to `:agent_event` (or run
    `mads feedback`, which subscribes to everything) to see them.
 7. **The agent dies on the first tick.** A `critical` return throws out of the
    loop; also check that nothing throws out of a plugin method.

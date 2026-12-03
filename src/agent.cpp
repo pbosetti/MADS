@@ -1646,7 +1646,10 @@ void Agent::remote_control(string payload_str) {
     cout << "Error" << endl;
     payload["cmd"] = "none";
   }
-  command = payload["cmd"];
+  // Anything but {"cmd": "<string>"} is ignored, never thrown out of receive().
+  if (payload.is_object() && payload.contains("cmd") &&
+      payload["cmd"].is_string())
+    command = payload["cmd"];
   if (command == "restart") {
     _restart = true;
     Mads::Runtime::stop_process();

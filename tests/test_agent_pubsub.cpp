@@ -339,6 +339,18 @@ TEST_CASE("operations on an uninitialized agent throw AgentError",
   REQUIRE_THROWS_AS(a.info(oss), Mads::AgentError);
 }
 
+TEST_CASE("remote_control() ignores payloads without a string cmd",
+          "[agent_pubsub]") {
+  mads_test::RunningGuard guard;
+  Mads::Agent a("rc_garbage", "none");
+  a.init(false, false);
+  for (auto const *payload :
+       {"{}", R"({"cmd": 42})", R"({"cmd": null})", "[1, 2]", "not json", ""})
+    CHECK_NOTHROW(a.remote_control(payload));
+  CHECK_FALSE(a.restart());
+  CHECK(Mads::Runtime::process_running());
+}
+
 TEST_CASE("set_settings_timeout() throws AgentError once the agent is "
           "initialized",
           "[agent_pubsub]") {

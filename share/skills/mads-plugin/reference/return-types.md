@@ -19,7 +19,7 @@ and it is the only diagnostic an operator gets. It defaults to `"No error"`.
 | `success` | yes | If `out` is empty the host inserts `warning.get_output = "Plugin did not return any output"` and publishes *that* — an empty success is a visible defect, not a silent skip. If `blob` is non-empty the frame is published as blob + metadata, with `format` set from `blob_format()` unless you already set it. |
 | `warning` | yes | `out.warning.get_output` is set to your `_error`, then handled exactly like `success`. |
 | `retry` | **no** | Nothing is published, nothing is logged, no counter moves. The tick simply ends. This is the correct value for "no complete frame yet". |
-| `error` | **no** | `{"error": {"get_output": "<your message>"}}` is emitted as an agent event on the `agent_event` topic (inside the event's `info` field), and the error counter is incremented. Downstream subscribers of your data topic see *nothing at all*. |
+| `error` | **no** | `{"error": {"get_output": "<your message>"}}` is emitted as an agent event on the `:agent_event` topic (inside the event's `info` field), and the error counter is incremented. Downstream subscribers of your data topic see *nothing at all*. |
 | `critical` | **no** | The runtime is stopped and a `std::runtime_error` is thrown out of the loop. The agent terminates. No agent event is emitted, so the message reaches the console only. |
 
 ## `mads filter` — `load_data()` then `process()`

@@ -176,7 +176,7 @@ A bag file is a small, bespoke binary format (`src/bag.hpp`) — not MCAP — th
 Every agent can measure how far its own clock is from the broker host's — useful for ordering events across machines, or just to notice a drifting Pi. Two independent mechanisms feed one number (`Agent::clock_offset()`), chosen by `[agents] clock_source`:
 
 - **`"broker"`** (the default) — an NTP-style four-timestamp exchange against a `clock` command on the existing settings socket. One REQ/REP round trip, most accurate.
-- **`"peer"`** — a ping/pong over a reserved `clocksync` topic on the bus, for an agent that cannot reach the settings socket (behind `mads-bridge`/`mads-federate`) or wants the offset measured along the actual data path. Each pong carries the responder's own already-adopted offset, so the result composes onto the broker-anchored value rather than being an unrelated measurement.
+- **`"peer"`** — a ping/pong over the reserved `:clocksync` topic on the bus, for an agent that cannot reach the settings socket (behind `mads-bridge`/`mads-federate`) or wants the offset measured along the actual data path. Each pong carries the responder's own already-adopted offset, so the result composes onto the broker-anchored value rather than being an unrelated measurement.
 
 Several agents sharing one host's clock converge on one identical offset — no per-agent disagreement, no election — by announcing their measurements and deterministically adopting the lowest-delay one heard for that clock domain (the kernel boot id on Linux, so containers sharing a kernel are recognized as one domain).
 

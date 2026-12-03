@@ -22,7 +22,7 @@ them runs.
 | 11 | announce | **`info()`** | Called once; the returned map is printed as the agent's banner. Return values you want an operator to see (device path, resolved file names, mode). |
 | 12 | announce blob format | **`blob_format()`** | **Sources only**, once. The string is used as the default `format` field of published blob frames. |
 | 13 | optional `--delay` | — | A one-off sleep before the first iteration. |
-| 14 | startup event | — | Published on the `agent_event` topic with the effective settings. |
+| 14 | startup event | — | Published on the `:agent_event` topic with the effective settings. |
 
 Then the main loop starts. It ends on SIGINT, on a remote-control stop, or when
 the plugin returns `return_type::critical`.
@@ -53,7 +53,7 @@ is not ready yet, return `retry` — do not wait inside `get_output()`.
 ```
 type = receive()                       (blocking up to receive_timeout, unless dont_block)
   ├─ topic == our own pub_topic ─▶ frame dropped with a warning (loop guard), tick ends
-  ├─ topic == "control"         ─▶ handled by the host, tick ends
+  ├─ topic == ":control"        ─▶ handled by the host, tick ends
   ├─ a JSON frame               ─▶ load_data(in, topic)
   ├─ a blob frame               ─▶ load_data(metadata, topic, &bytes)
   └─ nothing received           ─▶ dont_block ? go straight to process() : end the tick
