@@ -21,6 +21,7 @@ Author(s): Paolo Bosetti
 #include <windows.h>
 #endif
 #include "../broker.hpp"
+#include "../detail/broker_probe.hpp"
 #include "../detail/endpoint.hpp"
 #include "../detail/keypress.hpp"
 #include "../exec_path.hpp"
@@ -45,6 +46,7 @@ Author(s): Paolo Bosetti
 #include <string_view>
 #include <sys/stat.h>
 #include <thread>
+#include <toml++/toml.hpp>
 #include <vector>
 #ifdef _WIN32
 #include <iphlpapi.h>
@@ -186,7 +188,8 @@ void print_instructions() {
   cout << style::italic << "CTRL-C to immediate exit" << style::reset << endl;
 
   cout << fg::green
-       << "Type P to pause, R to resume, I for information, Q to clean quit\n"
+       << "Type P to pause/resume, F to restart the fleet, I for information, "
+          "Q to clean quit\n"
        << "N to show next IP address"
 #ifndef _WIN32
        << ", X to restart and reload settings"
@@ -398,6 +401,21 @@ public:
   void paused(bool paused) {
     std::lock_guard<std::mutex> lock(_mutex);
     _paused = paused;
+    draw();
+  }
+
+  // Shows a question (e.g. "Restart the whole fleet? Y/N") in place of the
+  // footer's keys; an empty text brings the keys back. Without the frame the
+  // question is printed once.
+  void prompt(string text) {
+    std::lock_guard<std::mutex> lock(_mutex);
+    _prompt = std::move(text);
+    if (!_active) {
+      if (!_prompt.empty())
+        cout << fg::yellow << style::bold << _prompt << style::reset
+             << fg::reset << endl;
+      return;
+    }
     draw();
   }
 
@@ -657,15 +675,19 @@ private:
 
     rows.push_back(section("Log", width));
     Row footer{{" ", ""}};
-    for (auto const &[key, what] : vector<pair<string, string>>{
-             {"P", "pause"}, {"R", "resume"}, {"I", "traffic"}, {"N", "next URL"},
+    if (!_prompt.empty())
+      footer.push_back({_prompt, string(BOLD) + YELLOW});
+    else
+      for (auto const &[key, what] : vector<pair<string, string>>{
+               {"P", _paused ? "resume" : "pause"}, {"F", "restart fleet"},
+               {"I", "traffic"}, {"N", "next URL"},
 #ifndef _WIN32
-             {"X", "restart & reload"},
+               {"X", "restart & reload"},
 #endif
-             {"Q", "quit"}, {"Ctrl-C", "immediate exit"}}) {
-      footer.push_back({key, BOLD});
-      footer.push_back({" " + what + "  ", DIM});
-    }
+               {"Q", "quit"}, {"Ctrl-C", "immediate exit"}}) {
+        footer.push_back({key, BOLD});
+        footer.push_back({" " + what + "  ", DIM});
+      }
     const size_t log_rows = max<size_t>(3, height > rows.size() + 1 ? height - rows.size() - 1 : 0);
     for (size_t i = _lines.size() > log_rows ? _lines.size() - log_rows : 0;
          i < _lines.size(); ++i) {
@@ -695,6 +717,7 @@ private:
   vector<Entry> _entries;
   size_t _current = 0;
   bool _paused = false;
+  string _prompt; // replaces the footer's keys while not empty
   bool _show_traffic = false;
   optional<array<uint64_t, 8>> _stats;
   string _stats_time;
@@ -713,6 +736,40 @@ Dashboard dashboard;
 void install_signal_handlers() {
   std::signal(SIGINT, [](int) { Mads::Runtime::stop_process(); });
   std::signal(SIGTERM, [](int) { Mads::Runtime::stop_process(); });
+}
+
+// SIGUSR1 (`kill -USR1 <pid>`, `systemctl kill -s USR1 mads-broker`) asks
+// for a fleet restart, like the F key; the main loops poll this flag. Windows
+// has no SIGUSR1: there, use `mads-broker --restart-fleet` (which works on
+// every OS).
+std::atomic<bool> fleet_restart_requested{false};
+static_assert(std::atomic<bool>::is_always_lock_free,
+              "set from a signal handler");
+void install_fleet_restart_signal() {
+#ifndef _WIN32
+  std::signal(SIGUSR1, [](int) { fleet_restart_requested = true; });
+#endif
+}
+
+// `mads-broker --restart-fleet[=URI]`: asks a running broker, through its
+// settings endpoint, to restart every remote-controlled agent.
+int request_fleet_restart(string uri,
+                          optional<Mads::ProbeCurveKeys> const &curve) {
+  auto reply = Mads::broker_command(uri, Mads::Broker::RESTART_FLEET_CMD,
+                                    3000ms, curve);
+  if (reply && *reply == "ok") {
+    cout << fg::green << "Fleet restart requested from the broker at " << uri
+         << fg::reset << endl;
+    return EXIT_SUCCESS;
+  }
+  cerr << fg::red
+       << (reply ? "The broker at " + uri +
+                       " does not know the restart_fleet command (older "
+                       "than v3.1?)"
+                 : "No answer from a broker at " + uri +
+                       (curve ? "" : " (if it runs with --crypto, add it here too)"))
+       << fg::reset << endl;
+  return EXIT_FAILURE;
 }
 
 /*
@@ -740,6 +797,9 @@ int main(int argc, char **argv) {
     ("keys_dir", "Directory containing CURVE keypairs",
       value<string>()->implicit_value(keys_dir.string()))
     ("r,room", "Service discovery room name", value<string>()->implicit_value(MADS_SERVICE_ROOM))
+    ("restart-fleet", "Ask a running broker to restart all remote-controlled agents, then exit. "
+      "URI is its settings endpoint (default: settings_address from the settings file, on localhost)",
+      value<string>()->implicit_value(""), "URI")
     ("v,version", "Print version")
     ("h,help", "Print usage");
   // clang-format on
@@ -817,6 +877,27 @@ int main(int argc, char **argv) {
   // not be up yet: keep retrying service discovery in the background.
   broker_options.retry_discovery = daemon;
 
+  if (options_parsed.count("restart-fleet")) {
+    string uri = options_parsed["restart-fleet"].as<string>();
+    if (uri.empty()) {
+      uri = BROKER_SETTINGS;
+      try {
+        auto cfg = toml::parse_file(settings_path);
+        uri = cfg[name]["settings_address"].value_or(uri);
+      } catch (const toml::parse_error &) {
+        // No readable settings file: the default address it is.
+      }
+      // A wildcard bind address is not connectable.
+      if (auto ep = Mads::detail::parse_endpoint(uri);
+          ep && ep->is_tcp() && ep->host == "*")
+        uri = ep->with_host("localhost").to_string();
+    }
+    optional<Mads::ProbeCurveKeys> curve;
+    if (!broker_options.crypto_key.empty())
+      curve = Mads::ProbeCurveKeys{keys_dir, "client", broker_options.crypto_key};
+    return request_fleet_restart(uri, curve);
+  }
+
   Mads::Broker broker(broker_options);
   broker.on_log = [](Mads::Broker::Severity severity, string const &text) {
     using Severity = Mads::Broker::Severity;
@@ -841,6 +922,7 @@ int main(int argc, char **argv) {
   if (daemon) {
     install_signal_handlers();
   }
+  install_fleet_restart_signal();
 
   try {
     broker.start();
@@ -876,6 +958,8 @@ int main(int argc, char **argv) {
          << fg::reset << endl;
 
     while (Mads::Runtime::process_running() && broker.running()) {
+      if (fleet_restart_requested.exchange(false))
+        broker.restart_fleet();
       this_thread::sleep_for(200ms);
     }
     // A settings worker that failed (logged by the broker) also ends up
@@ -913,9 +997,14 @@ int main(int argc, char **argv) {
   auto next_sample = chrono::steady_clock::now();
 
   bool quit = false;
+  // After F, the next key answers "Restart the whole fleet? Y/N": only Y
+  // goes ahead, any other key (Q included) just cancels.
+  bool confirm_restart = false;
   while (!quit && broker.running()) {
     char c = getch();
     dashboard.tick();
+    if (fleet_restart_requested.exchange(false))
+      broker.restart_fleet();
     if (dashboard.traffic_shown() &&
         chrono::steady_clock::now() >= next_sample) {
       sample_traffic();
@@ -923,6 +1012,15 @@ int main(int argc, char **argv) {
     }
     if (c == '\0')
       continue;
+    if (confirm_restart) {
+      confirm_restart = false;
+      dashboard.prompt("");
+      if (c == 'y' || c == 'Y')
+        broker.restart_fleet();
+      else
+        dashboard.log(cout) << "Fleet restart cancelled" << endl;
+      continue;
+    }
     switch (c) {
 #ifndef _WIN32
     // On Windows, the execv() function detaches from terminal and the
@@ -936,17 +1034,21 @@ int main(int argc, char **argv) {
     case 'Q':
       quit = true;
       break;
-    case 'r':
-    case 'R':
-      broker.resume();
-      dashboard.paused(false);
-      dashboard.log(cout) << "Resuming operation" << endl;
-      break;
     case 'p':
     case 'P':
-      broker.pause();
-      dashboard.paused(true);
-      dashboard.log(cout) << "Pausing operation" << endl;
+      if (broker.paused()) {
+        broker.resume();
+        dashboard.log(cout) << "Resuming operation" << endl;
+      } else {
+        broker.pause();
+        dashboard.log(cout) << "Pausing operation" << endl;
+      }
+      dashboard.paused(broker.paused());
+      break;
+    case 'f':
+    case 'F':
+      confirm_restart = true;
+      dashboard.prompt("Restart the whole fleet? Y/N");
       break;
     case 'i':
     case 'I':

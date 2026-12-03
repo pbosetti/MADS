@@ -143,6 +143,24 @@ fetch_subscription_table(const std::string &sub_uri,
                          const std::optional<ProbeCurveKeys> &curve = std::nullopt);
 
 /**
+ * @brief Sends one command to the broker's settings endpoint, the way an
+ * agent does (`[Mads::version(), command, "__mads_cli__"]` over REQ), and
+ * returns the first frame of the reply.
+ *
+ * @param uri the broker's settings endpoint (tcp:// or ipc://).
+ * @param command e.g. "transport" or Mads::Broker::RESTART_FLEET_CMD.
+ * @param timeout time budget for the round trip.
+ * @param curve CURVE credentials, needed exactly as for probe_broker().
+ * @return the reply's first frame -- a broker that does not know `command`
+ * answers with a bare Mads::version() -- or nullopt if nothing answered in
+ * time. Never throws.
+ */
+std::optional<std::string>
+broker_command(const std::string &uri, const std::string &command,
+               std::chrono::milliseconds timeout,
+               const std::optional<ProbeCurveKeys> &curve = std::nullopt);
+
+/**
  * @brief Asks the broker's settings endpoint which local transports it
  * offers, with the same `transport` command an agent sends during startup
  * (see src/detail/transport.hpp for the request/reply contract).

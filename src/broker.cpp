@@ -560,6 +560,11 @@ struct Broker::Impl {
   zmq::socket_t controlled, controller;
   thread proxy_thread;
   std::mutex steer_mutex;
+
+  // The broker's own publisher on the frontend, for CONTROL_TOPIC commands
+  // (restart_fleet()); used from any thread, hence the mutex.
+  zmq::socket_t control_pub;
+  std::mutex control_mutex;
 };
 
 void Broker::Impl::start() {
@@ -761,6 +766,12 @@ void Broker::Impl::start() {
   // loopback interface either way.
   const string frontend_inproc = "inproc://mads-broker-frontend";
   frontend.bind(frontend_inproc);
+  // Connected now, long before anyone calls restart_fleet(), so that the
+  // fleet's subscriptions have reached it by then: a PUB silently drops
+  // whatever it sends before a matching subscription arrives.
+  control_pub = zmq::socket_t(context, zmq::socket_type::pub);
+  control_pub.set(zmq::sockopt::linger, 0);
+  control_pub.connect(frontend_inproc);
 
   // ZMQ_DEVELOPMENT.md §2.2: bound (not just constructed) before the proxy
   // thread starts below, so its socket_ref is ready wherever `proxy()` is
@@ -1183,6 +1194,15 @@ void Broker::Impl::settings_worker() {
         content.addstr(to_string(t2));
         content.addstr(to_string(t3));
         content.send(settings);
+      } else if (cmd == Broker::RESTART_FLEET_CMD) {
+        // From `mads-broker --restart-fleet` (or any client of the settings
+        // port, which is no more than any agent can already do by
+        // publishing on CONTROL_TOPIC itself). A broker predating the
+        // command replies a bare [Mads::version()] instead of "ok".
+        log(Severity::Info) << timestamp() << "Fleet restart requested by "
+                            << agent_name;
+        owner.restart_fleet();
+        settings.send(zmq::str_buffer("ok"), zmq::send_flags::none);
       } else if (cmd == Mads::detail::TRANSPORT_CMD) {
         // One frame of JSON (detail/transport.hpp). A broker predating
         // this command falls into the branch below instead and replies a
@@ -1263,6 +1283,10 @@ void Broker::Impl::stop() {
   }
   controller.close();
   controlled.close();
+  {
+    std::lock_guard<std::mutex> lock(control_mutex);
+    control_pub.close();
+  }
   settings_proxy_controller.close();
   settings_proxy_controlled.close();
   // Stops the ZAP handler, whose socket would otherwise keep context.close()
@@ -1380,5 +1404,31 @@ std::string const &Broker::settings_address() const {
 }
 
 std::string const &Broker::settings_ipc() const { return _impl->ipc.settings; }
+
+void Broker::restart_fleet() {
+  {
+    std::lock_guard<std::mutex> lock(_impl->control_mutex);
+    if (!_impl->running || !_impl->control_pub)
+      return;
+    // The same framing as the subscription table's messages (and as any
+    // agent's JSON publish): topic, wire header, JSON body. Agents read
+    // payload["cmd"] in Agent::remote_control().
+    zmq::multipart_t out;
+    out.addstr(CONTROL_TOPIC);
+    out.addstr(Mads::detail::make_wire_header(
+        WireFormat::Json, Mads::detail::Comp::None, false));
+    out.addstr(Mads::detail::encode_payload(nlohmann::json{{"cmd", "restart"}},
+                                            WireFormat::Json));
+    out.send(_impl->control_pub);
+  }
+  if (paused())
+    _impl->log(Severity::Warn) << timestamp()
+                               << "Fleet restart queued: the broker is paused, "
+                                  "agents get it on resume";
+  else
+    _impl->log(Severity::Ok) << timestamp()
+                             << "Fleet restart sent to every remote-controlled "
+                                "agent";
+}
 
 } // namespace Mads

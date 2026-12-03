@@ -95,6 +95,16 @@ public:
   void pause();
   void resume();
   bool paused() const;
+  /// Publishes {"cmd": "restart"} on CONTROL_TOPIC, so that every agent with
+  /// remote control enabled restarts (and fetches its settings again). While
+  /// paused, the message is delivered on resume(). No-op when not running.
+  void restart_fleet();
+  /// Settings-port command that makes the broker call restart_fleet():
+  /// a REQ sending [version, RESTART_FLEET_CMD, name] gets back "ok". This
+  /// is how a broker running as a service is asked from outside
+  /// (`mads-broker --restart-fleet`), on any OS.
+  static constexpr const char *RESTART_FLEET_CMD = "restart_fleet";
+
   /// The 8 counters of zmq_proxy_steerable(): frontend messages in, bytes
   /// in, messages out, bytes out, then the same for the backend. nullopt
   /// when the broker is not running or the reply is malformed.

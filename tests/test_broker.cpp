@@ -6,8 +6,12 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "agent.hpp"
 #include "broker.hpp"
+#include "detail/broker_probe.hpp"
 #include "mads_test_helpers.hpp"
+
+#include <nlohmann/json.hpp>
 
 #include <zmq.hpp>
 #include <zmq_addon.hpp>
@@ -238,4 +242,95 @@ TEST_CASE("Broker: the destructor stops a running broker", "[broker]") {
   zmq::socket_t again(ctx, zmq::socket_type::rep);
   again.set(zmq::sockopt::linger, 0);
   CHECK_NOTHROW(again.bind(mads_test::loopback(44782)));
+}
+
+namespace {
+
+// A SUB on the broker's backend for CONTROL_TOPIC; got_restart() is true
+// once a {"cmd": "restart"} has arrived there.
+struct ControlListener {
+  explicit ControlListener(uint16_t backend_port)
+      : sub(ctx, zmq::socket_type::sub) {
+    sub.set(zmq::sockopt::linger, 0);
+    sub.set(zmq::sockopt::subscribe, CONTROL_TOPIC);
+    sub.connect(mads_test::loopback(backend_port));
+  }
+  bool got_restart() {
+    while (true) {
+      zmq::multipart_t m;
+      if (!m.recv(sub, static_cast<int>(zmq::recv_flags::dontwait)))
+        return false;
+      // [topic][wire header][JSON body]
+      if (m.size() == 3 && m.at(0).to_string() == CONTROL_TOPIC &&
+          nlohmann::json::parse(m.at(2).to_string()).value("cmd", "") ==
+              "restart")
+        return true;
+    }
+  }
+  zmq::context_t ctx;
+  zmq::socket_t sub;
+};
+
+} // namespace
+
+TEST_CASE("Broker: restart_fleet() publishes a restart on :control",
+          "[broker]") {
+  TempIni ini(44785);
+  Mads::Broker broker(options_for(ini, "test_broker_44785"));
+  Captured captured;
+  captured.attach(broker);
+  CHECK_NOTHROW(broker.restart_fleet()); // not started: a no-op
+  broker.start();
+
+  ControlListener listener(44786);
+  // Repeated until the listener's subscription has reached the broker.
+  REQUIRE(mads_test::wait_for([&] {
+    broker.restart_fleet();
+    return listener.got_restart();
+  }));
+  CHECK(captured.logged("Fleet restart sent"));
+}
+
+TEST_CASE("Broker: the restart_fleet settings command restarts the fleet",
+          "[broker]") {
+  TempIni ini(44790);
+  Mads::Broker broker(options_for(ini, "test_broker_44790"));
+  Captured captured;
+  captured.attach(broker);
+  broker.start();
+
+  ControlListener listener(44791);
+  REQUIRE(mads_test::wait_for([&] {
+    auto reply = Mads::broker_command(mads_test::loopback(44792),
+                                      Mads::Broker::RESTART_FLEET_CMD, 1000ms);
+    REQUIRE(reply.has_value());
+    CHECK(*reply == "ok");
+    return listener.got_restart();
+  }));
+  CHECK(captured.logged("Fleet restart requested by __mads_cli__"));
+}
+
+TEST_CASE("Broker: a remote-controlled agent restarts on restart_fleet()",
+          "[broker]") {
+  mads_test::RunningGuard guard; // the restart stops the process runtime
+  TempIni ini(44795);
+  Mads::Broker broker(options_for(ini, "test_broker_44795"));
+  broker.on_log = [](Severity, std::string const &) {};
+  broker.start();
+
+  Mads::Agent agent("restart_target", "none");
+  agent.init(false, false);
+  agent.set_pub_endpoint(mads_test::loopback(44795));
+  agent.set_sub_endpoint(mads_test::loopback(44796));
+  agent.set_sub_topic({});
+  agent.set_receive_timeout(100);
+  agent.enable_remote_control(); // subscribes to CONTROL_TOPIC
+  agent.connect(0ms);
+
+  REQUIRE(mads_test::wait_for([&] {
+    broker.restart_fleet();
+    agent.receive();
+    return agent.restart();
+  }, 5000ms, 0ms));
+  agent.disconnect();
 }

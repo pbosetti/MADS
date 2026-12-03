@@ -188,8 +188,9 @@ bool probe_broker(const std::string &uri, std::chrono::milliseconds timeout,
 }
 
 std::optional<std::string>
-fetch_broker_transport(const std::string &uri, std::chrono::milliseconds timeout,
-                       const std::optional<ProbeCurveKeys> &curve) {
+broker_command(const std::string &uri, const std::string &command,
+               std::chrono::milliseconds timeout,
+               const std::optional<ProbeCurveKeys> &curve) {
   try {
     zmq::context_t context;
     zmq::socket_t socket(context, zmq::socket_type::req);
@@ -203,8 +204,8 @@ fetch_broker_transport(const std::string &uri, std::chrono::milliseconds timeout
 
     zmq::multipart_t request;
     request.addstr(std::string(Mads::version()));
-    request.addstr(std::string("transport"));
-    request.addstr(std::string("__mads_doctor__"));
+    request.addstr(command);
+    request.addstr(std::string("__mads_cli__"));
     if (!request.send(socket)) {
       socket.close();
       return std::nullopt;
@@ -214,16 +215,24 @@ fetch_broker_transport(const std::string &uri, std::chrono::milliseconds timeout
       socket.close();
       return std::nullopt;
     }
-    // A broker predating the command answers with a bare [Mads::version()]:
-    // report that as an empty reply, "answered, but offers no ipc".
     std::string first = reply.at(0).to_string();
-    if (first == Mads::version() || first.empty() || first.front() != '{')
-      first.clear();
     socket.close();
     return first;
   } catch (const std::exception &) {
     return std::nullopt;
   }
+}
+
+std::optional<std::string>
+fetch_broker_transport(const std::string &uri, std::chrono::milliseconds timeout,
+                       const std::optional<ProbeCurveKeys> &curve) {
+  auto first = broker_command(uri, "transport", timeout, curve);
+  // A broker predating the command answers with a bare [Mads::version()]:
+  // report that as an empty reply, "answered, but offers no ipc".
+  if (first && (*first == Mads::version() || first->empty() ||
+                first->front() != '{'))
+    first->clear();
+  return first;
 }
 
 CurveProbeResult
