@@ -112,7 +112,7 @@ string to_probe_uri(const string &bind_uri) {
 }
 
 // Extracts the numeric port from a tcp://host:port address, exactly like
-// src/main/broker.cpp itself does when binding. Other schemes (ipc://) have
+// src/broker.cpp itself does when binding. Other schemes (ipc://) have
 // no port to check.
 optional<int> port_of(const string &address) {
   auto ep = Mads::detail::parse_endpoint(address);
@@ -123,8 +123,8 @@ optional<int> port_of(const string &address) {
 }
 
 // Resolves an `attachment` key from the settings file, exactly like
-// src/main/broker.cpp does when it serves one to a remote agent
-// (broker.cpp:466-467): relative to the executable directory, not the
+// src/broker.cpp does when it serves one to a remote agent
+// (Broker::Impl::settings_worker()): relative to the executable directory, not the
 // current working directory.
 fs::path resolve_attachment_path(const string &raw) {
   fs::path p(raw);

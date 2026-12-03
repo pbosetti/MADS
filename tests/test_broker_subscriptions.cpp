@@ -7,10 +7,10 @@
 // forwards every individual *subscribe*, still collapsing unsubscribes down
 // to a topic's final 1->0 transition (see the second TEST_CASE below).
 //
-// src/main/broker.cpp's SubscriptionTable class itself lives in an
-// executable target, not a linkable library, so (exactly like
-// test_broker_steering.cpp does for PAUSE/RESUME/STATISTICS) this file
-// mirrors the relevant mechanics locally rather than including broker.cpp.
+// src/broker.cpp's SubscriptionTable is internal to Mads::Broker, so
+// (exactly like test_broker_steering.cpp does for PAUSE/RESUME/STATISTICS)
+// this file mirrors the relevant mechanics locally; tests/test_broker.cpp
+// exercises the real Broker.
 //
 // Port range for this file: 44150-44199.
 #include <catch2/catch_test_macros.hpp>
@@ -46,7 +46,7 @@ zmq::multipart_t steer(zmq::socket_t &controller, std::string_view command) {
 }
 
 // A steerable XSUB/XPUB proxy with subscription capture wired in exactly as
-// src/main/broker.cpp's SubscriptionTable does: XPUB_VERBOSE on the backend,
+// src/broker.cpp's SubscriptionTable does: XPUB_VERBOSE on the backend,
 // a bounded-HWM PUB capture socket passed to the proxy, and a reader thread
 // decoding the 1-frame [flag][topic] notifications into a refcounted table.
 struct SubscribingProxyHarness {
@@ -210,7 +210,7 @@ TEST_CASE("ordinary multi-frame data traffic never pollutes the table",
 namespace {
 
 // An XSUB/XPUB proxy whose frontend is a real CURVE server, bound both on
-// loopback TCP and on inproc -- src/main/broker.cpp's own arrangement when
+// loopback TCP and on inproc -- src/broker.cpp's own arrangement when
 // `--crypto` and `[broker] subscription_table = true` are combined.
 struct CurveFrontendHarness {
   zmq::context_t ctx;

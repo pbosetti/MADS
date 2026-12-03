@@ -1,7 +1,7 @@
 // Tests for the ipc:// local transport between Mads::Agent and the broker:
 //   - the broker-side helpers in src/detail/broker_ipc.hpp (endpoint
 //     resolution from [broker] keys, socket-file probing/ownership, the
-//     `transport` reply) that src/main/broker.cpp runs;
+//     `transport` reply) that src/broker.cpp runs;
 //   - Agent::init()'s transport selection (src/agent.cpp _select_transport())
 //     against an in-process broker that binds exactly like mads-broker does:
 //     XSUB/XPUB proxy and a settings REP socket, each on loopback tcp AND on
@@ -98,7 +98,7 @@ std::string tcp_bind(uint16_t port) {
   return "tcp://127.0.0.1:" + std::to_string(port);
 }
 
-// A broker that binds like src/main/broker.cpp: frontend = base,
+// A broker that binds like src/broker.cpp: frontend = base,
 // backend = base + 1, settings = base + 2, each also on ipc when enabled.
 struct TestBroker {
   struct Options {
@@ -200,7 +200,7 @@ struct TestBroker {
 
   std::string tcp_settings_uri() const { return mads_test::loopback(base + 2); }
 
-  // The settings worker of src/main/broker.cpp, minus attachments/clock.
+  // The settings worker of src/broker.cpp, minus attachments/clock.
   void serve_settings() {
     while (running) {
       zmq::multipart_t msg;

@@ -10,9 +10,9 @@
 // \x05) against a five-byte command, so it is always true and selects
 // `active`. The RESUME arm matches correctly but selects `paused`.
 //
-// broker.cpp therefore sends the opposite command of the effect it wants. If a
-// libzmq upgrade ever fixes this upstream, this suite fails and broker.cpp's
-// two `steer()` calls must be swapped back.
+// src/broker.cpp therefore sends the opposite command of the effect it wants.
+// If a libzmq upgrade ever fixes this upstream, this suite fails and the
+// `steer()` calls in Broker::pause()/resume() must be swapped back.
 //
 // Port range for this file: 43900-43999.
 #include <catch2/catch_test_macros.hpp>
@@ -124,13 +124,13 @@ TEST_CASE("the wire command mads-broker sends for 'pause' actually stops "
   ProxyHarness h(43901, 43902);
   REQUIRE(h.pump(400) > 0); // baseline: the proxy forwards
 
-  // What broker.cpp's 'p' key sends.
+  // What Broker::pause() sends.
   steer(h.controller, "RESUME");
   std::this_thread::sleep_for(200ms);
   h.pump(200); // drain whatever was already queued
   REQUIRE(h.pump(400) == 0);
 
-  // What broker.cpp's 'r' key sends.
+  // What Broker::resume() sends.
   steer(h.controller, "PAUSE");
   std::this_thread::sleep_for(200ms);
   REQUIRE(h.pump(400) > 0);
@@ -142,9 +142,9 @@ TEST_CASE("libzmq's PAUSE/RESUME are still inverted; broker.cpp compensates",
   REQUIRE(h.pump(400) > 0);
 
   // Taken literally, "PAUSE" does NOT pause on the pinned libzmq. If this
-  // assertion ever fails, upstream fixed the bug: swap the two steer() calls
-  // in src/main/broker.cpp back to the literal commands and update the
-  // comments there and here.
+  // assertion ever fails, upstream fixed the bug: swap the steer() calls in
+  // Broker::pause()/resume() (src/broker.cpp) back to the literal commands
+  // and update the comments there and here.
   steer(h.controller, "PAUSE");
   std::this_thread::sleep_for(200ms);
   REQUIRE(h.pump(400) > 0);

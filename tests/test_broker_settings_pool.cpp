@@ -5,10 +5,10 @@
 // a slow request occupying one worker does not delay a concurrent request
 // answered by another.
 //
-// src/main/broker.cpp's settings pool lives in an executable target, not a
-// linkable library, so (exactly like test_broker_steering.cpp and
-// test_broker_subscriptions.cpp before it) this file mirrors the relevant
-// mechanics locally rather than including broker.cpp.
+// This file predates the embeddable Mads::Broker (src/broker.hpp), so
+// (exactly like test_broker_steering.cpp and test_broker_subscriptions.cpp
+// before it) it mirrors the settings pool's mechanics locally;
+// tests/test_broker.cpp exercises the real Broker.
 //
 // Port range for this file: 44200-44249.
 #include <catch2/catch_test_macros.hpp>
@@ -41,7 +41,7 @@ zmq::multipart_t steer(zmq::socket_t &controller, std::string_view command) {
 }
 
 // A ROUTER (external) <-proxy-> DEALER (inproc) <- N REP workers, mirroring
-// src/main/broker.cpp's settings endpoint. Each worker echoes the request
+// src/broker.cpp's settings endpoint. Each worker echoes the request
 // body back, except that a request body of "slow" sleeps first -- standing
 // in for the real broker's disk read of a plugin attachment inside the
 // handler loop, which is exactly what motivated moving off a single REP.

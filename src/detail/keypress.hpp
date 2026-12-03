@@ -9,10 +9,13 @@
 Read a single key press in a portable way.
 */
 
+#pragma once
+#include "../mads.hpp" // Mads::milliseconds_to_tv()
 #include <iostream>
 #include <string>
 #include <thread> // contains <chrono>
 #include <chrono>
+using namespace std::chrono_literals; // getch()'s default argument
 
 static void kpsleep(const double t) {
   if (t > 0.0)
@@ -54,7 +57,8 @@ char getch(std::chrono::milliseconds const &ms = 500ms) {
 #elif defined(__linux__) || defined(__unix__) || defined(__APPLE__)
 #include <sys/ioctl.h>
 #include <termios.h>
-char getch(chrono::milliseconds const &ms = 500ms) {
+#include <unistd.h>
+char getch(std::chrono::milliseconds const &ms = 500ms) {
   struct timeval tv;
   Mads::milliseconds_to_tv(ms, tv);
   struct termios oldt, newt;

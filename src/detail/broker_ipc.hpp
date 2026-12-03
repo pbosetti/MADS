@@ -2,7 +2,7 @@
 Internal helper: the broker side of the ipc:// local transport. Resolves the
 [broker] ipc keys (see detail/transport.hpp) into the endpoints to bind next
 to the tcp ones, binds them defensively, and builds the reply to the
-`transport` settings command. Kept out of src/main/broker.cpp so the tests
+`transport` settings command. Kept out of src/broker.cpp so the tests
 can drive exactly the code the broker runs. Not part of the installed SDK.
 
 Socket-file lifecycle, as libzmq 4.3.5 handles it (src/ipc_listener.cpp):

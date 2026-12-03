@@ -1,14 +1,14 @@
 // Integration tests for Mads::Agent's clock-offset measurement
 // (src/agent.cpp: measure_clock_offset(), broadcast_clock_probe(),
 // clock_offset(), the CLOCKSYNC_TOPIC ping/pong/announce protocol) and the
-// broker's "clock" command (src/main/broker.cpp).
+// broker's "clock" command (src/broker.cpp).
 //
 // Two fixtures, both in-process (no subprocess, no real mads-broker):
 //   - FakeSettingsBroker: a REP socket answering "settings"/"clock"/"timecode"
 //     exactly like broker.cpp's settings worker, following the same pattern
 //     as test_agent_broker.cpp's own FakeBroker (that file's header comment
 //     documents the wire protocol this mirrors for "settings"/"timecode";
-//     "clock" is transcribed from src/main/broker.cpp's own branch).
+//     "clock" is transcribed from src/broker.cpp's own branch).
 //   - BusProxy: a steerable XSUB/XPUB proxy (zmq::proxy_steerable), the same
 //     pattern as test_broker_steering.cpp's ProxyHarness, giving real Agent
 //     instances a real N-to-N pub/sub fan-out for CLOCKSYNC_TOPIC without
@@ -56,7 +56,7 @@ public:
   std::string settings_body;
   // false reproduces an old broker that does not know "clock": the reply
   // falls into the generic branch and is a bare [Mads::version()], exactly as
-  // src/main/broker.cpp's own "else" branch does today.
+  // src/broker.cpp's own "else" branch does today.
   bool clock_supported = true;
 
   void start() { _thread = std::thread([this] { run(); }); }
