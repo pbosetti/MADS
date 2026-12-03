@@ -13,12 +13,12 @@ file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/ini_schema_data.hpp
   "static const unsigned char kIniSchemaData[] = {${_ini_schema_bytes}0x00};\n"
 )
 
+# remote_edit.cpp and ini_document.cpp are compiled into MadsCore (see the
+# top-level CMakeLists.txt), which this library links PUBLIC.
 add_library(mads_ini_core STATIC
   ini_cli.cpp
-  ini_document.cpp
   ini_editor.cpp
   ini_schema.cpp
-  remote_edit.cpp
 )
 target_include_directories(mads_ini_core
   PUBLIC ${CMAKE_CURRENT_SOURCE_DIR} ${PROJECT_SOURCE_DIR}/src

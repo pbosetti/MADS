@@ -220,6 +220,11 @@ endfunction()
 # bodies with _WIN32, so all of them can be globbed on every platform.
 file(GLOB LIB_SOURCES ${SOURCE_DIR}/*.cpp ${SOURCE_DIR}/*.mm
   ${SOURCE_DIR}/shm/*.cpp)
+# The broker's remote settings-edit service lives in MadsCore so that an
+# embedded Mads::Broker (src/broker.hpp) can serve it; its headers stay
+# internal. The rest of src/ini/ is the app-only mads_ini_core.
+list(APPEND LIB_SOURCES ${SOURCE_DIR}/ini/remote_edit.cpp
+  ${SOURCE_DIR}/ini/ini_document.cpp)
 if(NOT MSVC)
   add_compile_options(-Wno-unused-function)
 endif()
