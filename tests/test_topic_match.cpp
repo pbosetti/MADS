@@ -6,6 +6,7 @@
 #include <string>
 #include <vector>
 
+#include "mads.hpp"
 #include "topic_match.hpp"
 
 namespace {
@@ -251,4 +252,14 @@ TEST_CASE("literal_prefix: the '#'-parent-level match stays reachable "
     CHECK(c.topic.compare(0, prefix.size(), prefix) == 0);
     CHECK(Mads::topic_match(c.pattern, c.topic));
   }
+}
+
+TEST_CASE("is_reserved_topic: the ':' prefix marks MADS's own topics",
+          "[topic_match]") {
+  for (auto const *t :
+       {CONTROL_TOPIC, METADATA_TOPIC, CLOCKSYNC_TOPIC, SUBSCRIPTIONS_TOPIC})
+    CHECK(Mads::is_reserved_topic(t));
+  CHECK_FALSE(Mads::is_reserved_topic(""));
+  CHECK_FALSE(Mads::is_reserved_topic("control"));
+  CHECK_FALSE(Mads::is_reserved_topic("imu/:x"));
 }

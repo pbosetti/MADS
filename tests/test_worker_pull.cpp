@@ -151,7 +151,7 @@ TEST_CASE("an idle worker still services control messages between pulls",
   // Nothing is bound at the fixture's dealer_address, so every pull() here
   // is an idle one -- exactly the case that used to block forever.
   const bool stopped = mads_test::wait_for([&] {
-    hub.publish(json{{"cmd", "shutdown"}}, "control");
+    hub.publish(json{{"cmd", "shutdown"}}, CONTROL_TOPIC);
     json work = w.pull();
     REQUIRE(work.empty());
     w.receive();

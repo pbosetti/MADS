@@ -378,7 +378,7 @@ TEST_CASE("receive() throws AgentError while threaded remote control owns "
   a->init(false, false);
   a->set_sub_endpoint(mads_test::loopback(port));
   a->set_pub_topic("");
-  // Must be called before connect(): it pushes "control" onto _sub_topic and
+  // Must be called before connect(): it pushes CONTROL_TOPIC onto _sub_topic and
   // (threaded=true) hands the subscriber socket to a background thread.
   a->enable_remote_control(true);
   a->connect(std::chrono::milliseconds(0));

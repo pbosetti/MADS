@@ -2,7 +2,7 @@
 // The startup event is published from a delayed thread owned by the agent;
 // these tests guard the historical use-after-free where that thread was
 // detached and could outlive a short-lived agent, and verify that events
-// actually reach a subscriber on the METADATA_TOPIC ("agent_event") topic.
+// actually reach a subscriber on the METADATA_TOPIC (":agent_event") topic.
 // Port range: 42400-42499.
 #include <catch2/catch_test_macros.hpp>
 

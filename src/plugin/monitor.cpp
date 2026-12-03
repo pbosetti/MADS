@@ -79,7 +79,7 @@ public:
     string id = topic + "/" + input.value("agent_id", "-");
     (void)blob;
 
-    if (topic == "agent_event")
+    if (topic == ":agent_event") // METADATA_TOPIC (plugins do not see mads.hpp)
       return return_type::retry;
     cout << Mads::goback(_timings.size() + 2) << style::bold 
          << "Seen " << _timings.size()

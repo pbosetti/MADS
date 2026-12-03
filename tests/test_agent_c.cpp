@@ -585,7 +585,7 @@ TEST_CASE("agent_receive reports mads_error when the underlying receive() "
   Mads::Agent *ag = reinterpret_cast<Mads::Agent *>(a);
   ag->set_sub_endpoint(mads_test::loopback(port));
   agent_set_pub_topic(a, "");
-  // Must be called before connect(): pushes "control" onto _sub_topic
+  // Must be called before connect(): pushes CONTROL_TOPIC onto _sub_topic
   // (non-empty -> connect_sub() runs) and hands the subscriber socket to a
   // background thread.
   ag->enable_remote_control(true);

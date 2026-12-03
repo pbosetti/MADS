@@ -24,6 +24,7 @@ Author(s): Paolo Bosetti
 #include <map>
 #include <sstream>
 #include <string>
+#include <string_view>
 #include <atomic>
 #include <memory>
 #include <iostream>
@@ -60,11 +61,20 @@ Author(s): Paolo Bosetti
 // binnng of sampled data at this FPS
 #define MADS_FPS 25
 
-#define METADATA_TOPIC "agent_event"
-// Reserved administrative topic (like METADATA_TOPIC and "control" before
-// it) for clock-offset pings/pongs/announcements -- never surfaced to an
+// Reserved administrative topics start with ':' (see Mads::is_reserved_topic()):
+// never recorded by mads-record, never federated, never reported by
+// `mads doctor --graph-live` as undeclared. The prefix does NOT hide them from
+// catch-all subscribers (sub_topic = [""] or ["#"]). ':' was picked because it
+// passes unquoted through bash, zsh, PowerShell and cmd.exe alike.
+// Remote-control commands ({"cmd": "restart"|"shutdown"|"info"}).
+#define CONTROL_TOPIC ":control"
+// Agent lifecycle events (startup/shutdown/...), see Agent::register_event().
+#define METADATA_TOPIC ":agent_event"
+// Clock-offset pings/pongs/announcements -- never surfaced to an
 // application's receive() loop; see src/clock_offset.hpp.
-#define CLOCKSYNC_TOPIC "clocksync"
+#define CLOCKSYNC_TOPIC ":clocksync"
+// The broker's live subscription table ([broker] subscription_table = true).
+#define SUBSCRIPTIONS_TOPIC ":subscriptions"
 
 #define SETTINGS_PATH "mads.ini"
 #define FRONTEND_URI "tcp://localhost:9090"
@@ -213,6 +223,12 @@ inline std::string version_check() {
     }
   }
   return LIB_VERSION_CHECK;
+}
+
+/// True for the administrative topics reserved by MADS (CONTROL_TOPIC & co.):
+/// those starting with ':'.
+inline bool is_reserved_topic(std::string_view topic) {
+  return !topic.empty() && topic.front() == ':';
 }
 
 /**

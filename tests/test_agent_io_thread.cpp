@@ -3,7 +3,7 @@
 // threads, each calling recv() on the same (non-thread-safe) _subscriber --
 // undefined behaviour, and with both features enabled at once, a real
 // functional bug: whichever thread's recv() won the race got the message,
-// so a "control" command could be silently stored as an ordinary LKV value
+// so a CONTROL_TOPIC command could be silently stored as an ordinary LKV value
 // instead of reaching remote_control(), and an ordinary message could be
 // silently dropped by the remote-control thread instead of reaching the LKV
 // slot. Both are now serviced by one zmq_poll()-based thread.
@@ -210,13 +210,13 @@ TEST_CASE("threaded remote control still handles a shutdown command through "
   target->init(false, false);
   target->set_sub_endpoint(mads_test::loopback(port));
   target->set_pub_topic("");
-  target->set_sub_topic({}); // enable_remote_control(true) adds "control"
+  target->set_sub_topic({}); // enable_remote_control(true) adds CONTROL_TOPIC
   target->enable_remote_control(true);
   target->connect(0ms);
   std::this_thread::sleep_for(300ms); // absorb PUB/SUB slow-joiner
   REQUIRE(Mads::Runtime::process_running().load());
 
-  hub->publish(nlohmann::json{{"cmd", "shutdown"}}, "control");
+  hub->publish(nlohmann::json{{"cmd", "shutdown"}}, CONTROL_TOPIC);
 
   REQUIRE(mads_test::wait_for(
       [&] { return !Mads::Runtime::process_running().load(); }, 2000ms, 20ms));
@@ -239,7 +239,7 @@ TEST_CASE("threaded remote control still handles a restart command through "
   REQUIRE_FALSE(target->restart());
 
   bool warm = warm_up(
-      [&] { hub->publish(nlohmann::json{{"cmd", "restart"}}, "control"); },
+      [&] { hub->publish(nlohmann::json{{"cmd", "restart"}}, CONTROL_TOPIC); },
       [&] { return target->restart(); }, 1500ms, 100ms);
   REQUIRE(warm);
   REQUIRE_FALSE(Mads::Runtime::process_running().load());
@@ -271,7 +271,7 @@ TEST_CASE("LKV and threaded remote control together no longer race, and "
   target->init(false, false);
   target->set_sub_endpoint(mads_test::loopback(port));
   target->set_pub_topic("");
-  target->set_sub_topic({"data"}); // enable_remote_control(true) adds "control"
+  target->set_sub_topic({"data"}); // enable_remote_control(true) adds CONTROL_TOPIC
   target->set_delivery(Mads::Delivery::LastKnownValue);
   target->enable_remote_control(true);
   target->connect(0ms);
@@ -281,13 +281,13 @@ TEST_CASE("LKV and threaded remote control together no longer race, and "
   // combined configuration, rather than only in isolation elsewhere.
   REQUIRE_THROWS_AS(target->receive(), Mads::AgentError);
 
-  // Heavy, repeated interleaving of ordinary "data" traffic and "control"
+  // Heavy, repeated interleaving of ordinary "data" traffic and CONTROL_TOPIC
   // traffic: the actual stress case for the race the unified I/O thread
   // removes. Nothing here should crash, hang, or corrupt _dropped_messages.
   for (int round = 0; round < 5; ++round) {
     for (int i = 0; i < 20; ++i) {
       hub->publish(nlohmann::json{{"seq", round * 20 + i}}, "data");
-      hub->publish(nlohmann::json{{"cmd", "none"}}, "control");
+      hub->publish(nlohmann::json{{"cmd", "none"}}, CONTROL_TOPIC);
     }
     std::this_thread::sleep_for(20ms);
   }
@@ -296,7 +296,7 @@ TEST_CASE("LKV and threaded remote control together no longer race, and "
 
   // The point that matters most: a real shutdown command must still get
   // through reliably, even amid heavy interleaved LKV-bound traffic.
-  hub->publish(nlohmann::json{{"cmd", "shutdown"}}, "control");
+  hub->publish(nlohmann::json{{"cmd", "shutdown"}}, CONTROL_TOPIC);
   REQUIRE(mads_test::wait_for(
       [&] { return !Mads::Runtime::process_running().load(); }, 2000ms, 20ms));
 }

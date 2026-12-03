@@ -95,15 +95,6 @@ agent_topic_infos(const toml::table &config);
 /// subscribed to this prefix", never "which agent".
 using LiveSubscriptions = std::map<std::string, int>;
 
-/// Topics MADS subscribes to programmatically rather than through a declared
-/// `sub_topic`, plus the one this very query creates. They appear in a live
-/// table with nobody having declared them, and reporting them as undeclared
-/// subscribers would cry wolf on every single run:
-///
-/// - `control`   -- pushed onto _sub_topic by Agent::enable_remote_control()
-/// - `subscriptions` -- the reader of the table is itself a subscriber
-bool is_implicitly_subscribed_topic(const std::string &topic);
-
 /// Rendering knobs for topology_graph().
 struct GraphOptions {
   /// Draw one edge per publisher into every subscribe-all (`sub_topic =

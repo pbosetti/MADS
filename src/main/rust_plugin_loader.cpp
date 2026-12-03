@@ -446,7 +446,7 @@ int main(int argc, char *argv[]) {
     }
     if (agent.last_topic() == agent.pub_topic()) return 0ms;
     if (type == message_type::json) {
-      if (agent.last_topic() == "control") return 0ms;
+      if (agent.last_topic() == CONTROL_TOPIC) return 0ms;
       try { in = get<1>(agent.last_json()); }
       catch (json::parse_error &e) {
         cerr << fg::red << "JSON parse error: " << e.what() << fg::reset << endl;
@@ -536,7 +536,7 @@ int main(int argc, char *argv[]) {
       in  = json::parse(get<1>(msg_blob));
       rt  = plugin.load_data(in, agent.last_topic(), &get<2>(msg_blob));
     } else {
-      if (agent.last_topic() == "control") return 0ms;
+      if (agent.last_topic() == CONTROL_TOPIC) return 0ms;
       try { in = get<1>(agent.last_json()); }
       catch (json::parse_error &e) {
         cerr << fg::red << "JSON parse error: " << e.what() << fg::reset << endl;

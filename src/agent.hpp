@@ -511,7 +511,7 @@ public:
   /**
    * @brief Enables remote control for the agent.
    *
-   * This function subscribes the agent to the "control" topic. If the agent
+   * This function subscribes the agent to CONTROL_TOPIC (":control"). If the agent
    * is not a subscriber starts a thread to handle remote control commands.
    *
    * If the agent is also a subscriber, then the remote control is handled
@@ -1035,7 +1035,7 @@ public:
 
   /**
    * @brief Returns the topic of the last message receive() returned, whatever
-   * its type: JSON (including "control" messages handled by remote control),
+   * its type: JSON (including CONTROL_TOPIC messages handled by remote control),
    * blob or shared-memory view.
    *
    * @return The topic of the last received message.
@@ -1474,7 +1474,7 @@ protected:
   /**
    * @brief Parses the [agents]/[<name>] clock_* settings during init() and
    * appends CLOCKSYNC_TOPIC to _sub_topic when this agent needs to
-   * participate (mirrors how enable_remote_control() appends "control").
+   * participate (mirrors how enable_remote_control() appends CONTROL_TOPIC).
    */
   void _configure_clock_sync();
 

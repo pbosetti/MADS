@@ -199,7 +199,7 @@ TEST_CASE("ordinary multi-frame data traffic never pollutes the table",
 // loopback TCP ("tcp://127.0.0.1:<frontend port>"), carrying no CURVE keys of
 // its own. That works only while the broker is unencrypted -- with --crypto
 // the frontend is a CURVE *server*, so libzmq dropped the publisher during
-// the ZMTP handshake and the "subscriptions" topic was never published at
+// the ZMTP handshake and the SUBSCRIPTIONS_TOPIC topic was never published at
 // all. No error surfaced anywhere: a PUB whose peer went away just drops.
 //
 // The fix gives the frontend a second, inproc bind for the publisher to use.
@@ -242,7 +242,7 @@ struct CurveFrontendHarness {
     proxy_thread = std::thread(run_proxy, std::ref(frontend), std::ref(backend),
                                std::ref(controlled), zmq::socket_ref());
 
-    sub.set(zmq::sockopt::subscribe, "subscriptions");
+    sub.set(zmq::sockopt::subscribe, SUBSCRIPTIONS_TOPIC);
     sub.set(zmq::sockopt::rcvtimeo, 100);
     sub.connect(mads_test::loopback(back_port));
     std::this_thread::sleep_for(300ms); // subscription propagation
@@ -267,12 +267,12 @@ struct CurveFrontendHarness {
     const auto deadline = std::chrono::steady_clock::now() + budget;
     while (std::chrono::steady_clock::now() < deadline) {
       zmq::multipart_t out;
-      out.addstr("subscriptions");
+      out.addstr(SUBSCRIPTIONS_TOPIC);
       out.addstr("{\"widgets\":1}");
       out.send(pub);
       zmq::multipart_t in;
       if (in.recv(sub) && in.size() == 2 &&
-          in.at(0).to_string() == "subscriptions") {
+          in.at(0).to_string() == SUBSCRIPTIONS_TOPIC) {
         return true;
       }
     }

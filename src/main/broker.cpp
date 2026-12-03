@@ -752,7 +752,7 @@ zmq::multipart_t steer(zmq::socket_t &controller, std::string_view command) {
 // ZMQ_DEVELOPMENT.md §2.2: an opt-in, live view of which topics currently
 // have subscribers, derived from the XPUB backend's subscription
 // notifications and published as an ordinary MADS message on a new topic
-// ("subscriptions") -- ready for `mads-echo subscriptions` or a future `mads
+// (SUBSCRIPTIONS_TOPIC) -- ready for `mads-echo :subscriptions` or a future `mads
 // doctor --graph` cross-check. Off by default: proxy()'s capture argument
 // receives a copy of every message the broker forwards, not just
 // subscription frames, so this has a real cost while running.
@@ -777,7 +777,7 @@ public:
 
   // Starts the reader thread (decodes subscribe/unsubscribe notifications
   // off the capture endpoint into a topic -> subscriber-count table) and the
-  // publisher thread (emits that table on the "subscriptions" topic every
+  // publisher thread (emits that table on the SUBSCRIPTIONS_TOPIC topic every
   // `publish_period`, through an ordinary PUB connected to the broker's own
   // frontend -- the same path any agent publishes through).
   void start(zmq::context_t &context, std::string const &capture_endpoint,
@@ -827,7 +827,7 @@ public:
             j[topic] = count;
         }
         zmq::multipart_t out;
-        out.addstr("subscriptions");
+        out.addstr(SUBSCRIPTIONS_TOPIC);
         out.addstr(Mads::detail::make_wire_header(
             WireFormat::Json, Mads::detail::Comp::None, false));
         out.addstr(Mads::detail::encode_payload(j, WireFormat::Json));

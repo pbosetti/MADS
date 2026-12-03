@@ -24,15 +24,15 @@ fi
 
 if [ "$1" == "stop" ]; then
   echo "Stopping agents"
-  ${COMMAND} -t control -m "{\"cmd\":\"shutdown\"}"
+  ${COMMAND} -t :control -m "{\"cmd\":\"shutdown\"}"
   exit 0
 elif [ "$1" == "info" ]; then
   echo "Requesting info"
-  ${COMMAND} -t control -m "{\"cmd\":\"info\"}"
+  ${COMMAND} -t :control -m "{\"cmd\":\"info\"}"
   exit 0
 elif [ "$1" == "restart" ]; then
   echo "Restarting agents"
-  ${COMMAND} -t control -m "{\"cmd\":\"restart\"}"
+  ${COMMAND} -t :control -m "{\"cmd\":\"restart\"}"
   exit 0
 else
   echo "Unsupported command. ${USAGE}"

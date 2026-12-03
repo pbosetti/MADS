@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "detail/topology_graph.hpp"
+#include "mads.hpp"
 
 using Mads::AgentTopicInfo;
 using Mads::GraphOptions;
@@ -505,17 +506,16 @@ TEST_CASE("topology_graph: an undeclared subscriber is linked to the "
 TEST_CASE("topology_graph: MADS's own programmatic subscriptions are never "
           "reported as undeclared",
           "[topology_graph]") {
-  // "control" is pushed on by Agent::enable_remote_control() and
-  // "subscriptions" is created by whoever reads the table, so both appear in
-  // every real table with no mads.ini section behind them. Reporting them
-  // would cry wolf on every single run.
-  REQUIRE(Mads::is_implicitly_subscribed_topic("control"));
-  REQUIRE(Mads::is_implicitly_subscribed_topic("subscriptions"));
-  REQUIRE_FALSE(Mads::is_implicitly_subscribed_topic("imu"));
+  // CONTROL_TOPIC is pushed on by Agent::enable_remote_control(),
+  // CLOCKSYNC_TOPIC by every clock-sync responder, and SUBSCRIPTIONS_TOPIC is
+  // created by whoever reads the table, so all of them appear in every real
+  // table with no mads.ini section behind them. Reporting them would cry
+  // wolf on every single run.
 
   AgentMap agents{{"src", agent("imu")}};
   GraphOptions opts;
-  opts.live = Mads::LiveSubscriptions{{"control", 4}, {"subscriptions", 1}};
+  opts.live = Mads::LiveSubscriptions{
+      {CONTROL_TOPIC, 4}, {CLOCKSYNC_TOPIC, 3}, {SUBSCRIPTIONS_TOPIC, 1}};
   const std::string dot = topology_graph(agents, opts);
   REQUIRE(dot.find("__live_") == std::string::npos);
 }

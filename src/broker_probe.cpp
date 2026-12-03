@@ -275,7 +275,7 @@ fetch_subscription_table(const std::string &sub_uri,
     zmq::socket_t socket(context, zmq::socket_type::sub);
     socket.set(zmq::sockopt::linger, 0);
     apply_curve(socket, context, curve);
-    socket.set(zmq::sockopt::subscribe, "subscriptions");
+    socket.set(zmq::sockopt::subscribe, SUBSCRIPTIONS_TOPIC);
     // Bounded per-recv wait so the deadline below stays honest even if the
     // broker is up but silent (subscription_table switched off).
     socket.set(zmq::sockopt::rcvtimeo, 200);
@@ -288,9 +288,9 @@ fetch_subscription_table(const std::string &sub_uri,
         continue; // rcvtimeo expiry; re-check the deadline
       }
       // The broker publishes the table as an ordinary MADS frame:
-      // ["subscriptions"][header][json]. Anything else on this topic
+      // [SUBSCRIPTIONS_TOPIC][header][json]. Anything else on this topic
       // is not ours to interpret.
-      if (msg.size() < 3 || msg.at(0).to_string() != "subscriptions") {
+      if (msg.size() < 3 || msg.at(0).to_string() != SUBSCRIPTIONS_TOPIC) {
         continue;
       }
       Mads::detail::WireHeader hdr;

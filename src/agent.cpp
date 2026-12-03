@@ -567,7 +567,7 @@ void Agent::_configure_clock_sync() {
   _clock_correction = cfg["clock_correction"].value_or(default_correction);
 
   // Deliberately NOT appended to _sub_topic here (unlike how
-  // enable_remote_control() appends "control"): _sub_topic is public,
+  // enable_remote_control() appends CONTROL_TOPIC): _sub_topic is public,
   // user-facing state -- sub_topic(), info()'s "Sub topics:" listing, and
   // `mads doctor --graph`'s topology diagram all read it verbatim, and it
   // must keep reflecting exactly what the settings file declared. The raw
@@ -1375,7 +1375,7 @@ message_type Agent::receive(bool dont_block) {
       _dropped_messages++;
       return message_type::none;
     }
-    if (_remote_controlled && topic == "control") {
+    if (_remote_controlled && topic == CONTROL_TOPIC) {
       remote_control(pl->text());
       std::lock_guard<std::mutex> lock(_message_state_mutex);
       _last_topic = std::move(topic);
@@ -1383,7 +1383,7 @@ message_type Agent::receive(bool dont_block) {
     }
     // CLOCKSYNC_TOPIC is reserved and unconditionally swallowed here (not
     // gated on this agent's own clock_source/clock_sync_responder, unlike
-    // "control" above): an agent with sub_topic = [""] subscribes to every
+    // CONTROL_TOPIC above): an agent with sub_topic = [""] subscribes to every
     // topic at the ZMQ level regardless of its own clock settings, so this
     // must never leak clock-sync traffic into a caller's normal receive()
     // loop (e.g. `mads feedback`/`mads logger`/`mads top`).
@@ -1417,7 +1417,7 @@ message_type Agent::receive(bool dont_block) {
       _dropped_messages++;
       return message_type::none;
     }
-    if (_remote_controlled && topic == "control") {
+    if (_remote_controlled && topic == CONTROL_TOPIC) {
       remote_control(pl->text());
       std::lock_guard<std::mutex> lock(_message_state_mutex);
       _last_topic = std::move(topic);
@@ -1425,7 +1425,7 @@ message_type Agent::receive(bool dont_block) {
     }
     // CLOCKSYNC_TOPIC is reserved and unconditionally swallowed here (not
     // gated on this agent's own clock_source/clock_sync_responder, unlike
-    // "control" above): an agent with sub_topic = [""] subscribes to every
+    // CONTROL_TOPIC above): an agent with sub_topic = [""] subscribes to every
     // topic at the ZMQ level regardless of its own clock settings, so this
     // must never leak clock-sync traffic into a caller's normal receive()
     // loop (e.g. `mads feedback`/`mads logger`/`mads top`).
@@ -1623,7 +1623,7 @@ void Agent::enable_remote_control(bool threaded) {
   if (_connected)
     throw AgentError("Cannot enable remote control after connecting");
   _remote_controlled = true;
-  _sub_topic.push_back("control");
+  _sub_topic.push_back(CONTROL_TOPIC);
   if (threaded) {
     // The unified I/O thread owns the subscriber socket exclusively (§1.7);
     // it is actually started in connect_sub(), once _subscriber exists and
@@ -2241,7 +2241,7 @@ void Agent::_start_io_thread() {
         if (!_wildcard_sub_topic.empty() && !_topic_matches_subscription(topic))
           continue;
 
-        // "control" and CLOCKSYNC_TOPIC messages are distinct channels,
+        // CONTROL_TOPIC and CLOCKSYNC_TOPIC messages are distinct channels,
         // dispatched below, never also stored as an LKV value. This is the
         // path an LKV/threaded-remote-control agent's clocksync traffic
         // takes -- its own receive()/receive_raw() never touches the
@@ -2272,7 +2272,7 @@ void Agent::_start_io_thread() {
           continue;
         }
 
-        if (_remote_controlled && topic == "control") {
+        if (_remote_controlled && topic == CONTROL_TOPIC) {
           if (msg.size() < 2) continue;
           string j;
           bool ok = false;

@@ -649,7 +649,7 @@ int main(int argc, char *argv[]) {
     // loading data into plugin
     if (type == message_type::json) {
       // agent.remote_control();
-      if (topic == "control") {
+      if (topic == CONTROL_TOPIC) {
         return 0ms; // Control message, already handled
       }
       // Object fast path: avoids the agent re-dumping (MsgPack) and a second
@@ -834,7 +834,7 @@ int main(int argc, char *argv[]) {
 #endif
     } else {
       // agent.remote_control();
-      if (agent.last_topic() == "control") {
+      if (agent.last_topic() == CONTROL_TOPIC) {
         return 0ms; // Control message, already handled
       }
       // Object fast path (see filter loop): no re-dump / no double parse.

@@ -57,8 +57,7 @@ bool relay_one(Agent &from, Agent &to, const string &relay_id) {
     // today -- kept anyway as an explicit, load-bearing statement of
     // intent: relaying it would let agents on one broker anchor their
     // clock_offset() on a different broker's reference entirely.
-    if (topic == "control" || topic == METADATA_TOPIC ||
-        topic == CLOCKSYNC_TOPIC)
+    if (is_reserved_topic(topic))
       return false;
     if (!payload.is_object())
       return false;

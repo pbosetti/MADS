@@ -1,5 +1,6 @@
 #include "detail/topology_graph.hpp"
 
+#include "mads.hpp"
 #include "topic_match.hpp"
 
 #include <algorithm>
@@ -215,13 +216,6 @@ std::string pad(const std::string &s, std::size_t width) {
 
 } // namespace
 
-bool is_implicitly_subscribed_topic(const std::string &topic) {
-  // "control" is pushed onto _sub_topic by Agent::enable_remote_control(),
-  // never declared in mads.ini; "subscriptions" is the table's own topic, so
-  // whoever is reading the table shows up in it.
-  return topic == "control" || topic == "subscriptions";
-}
-
 AgentTopicInfo agent_topic_info(std::string_view section,
                                 const toml::table &table) {
   AgentTopicInfo info;
@@ -394,8 +388,11 @@ std::string topology_graph(const std::map<std::string, AgentTopicInfo> &agents,
 
   // Live subscriptions nobody declared: the one case a settings-only graph
   // cannot show at all. A table key is "declared" when some section's
-  // sub_topic entry subscribes exactly that prefix; MADS's own programmatic
-  // subscriptions are excluded so they do not cry wolf on every run.
+  // sub_topic entry subscribes exactly that prefix; MADS's own reserved
+  // topics (Mads::is_reserved_topic(): CONTROL_TOPIC, pushed by
+  // Agent::enable_remote_control(); CLOCKSYNC_TOPIC, subscribed by every
+  // clock-sync responder; SUBSCRIPTIONS_TOPIC, whose reader shows up in the
+  // table) are excluded so they do not cry wolf on every run.
   std::vector<std::string> undeclared_live;
   if (options.live) {
     std::set<std::string> declared_keys;
@@ -406,7 +403,7 @@ std::string topology_graph(const std::map<std::string, AgentTopicInfo> &agents,
     }
     for (const auto &[topic, count] : *options.live) {
       if (count <= 0 || declared_keys.count(topic) > 0 ||
-          is_implicitly_subscribed_topic(topic)) {
+          is_reserved_topic(topic)) {
         continue;
       }
       undeclared_live.push_back(topic);
