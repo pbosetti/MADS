@@ -29,6 +29,10 @@ Socket-file lifecycle, as libzmq 4.3.5 handles it (src/ipc_listener.cpp):
 #include <vector>
 #include <zmq.hpp>
 
+#if defined(_WIN32) && __has_include(<afunix.h>)
+#include <winsock2.h>
+#include <afunix.h>
+#endif
 #ifndef _WIN32
 #include <cerrno>
 #include <fcntl.h>
@@ -142,12 +146,36 @@ enum class IpcSocketState {
 };
 
 // What is currently at an ipc:// path. On Windows an AF_UNIX socket file
-// cannot be told apart cheaply, so an existing file is reported as Stale
-// (libzmq replaces it on bind, as it always did).
+// cannot be told apart from a regular one, so a file counts as a socket; a
+// Windows SDK without afunix.h has no way to probe it, and reports it Stale
+// (libzmq replaces it on bind).
 inline IpcSocketState probe_ipc_socket(std::string const &path) {
 #ifdef _WIN32
-  return socket_file_exists(path) ? IpcSocketState::Stale
-                                  : IpcSocketState::Absent;
+  if (!socket_file_exists(path))
+    return IpcSocketState::Absent;
+#if __has_include(<afunix.h>)
+  sockaddr_un addr{};
+  if (path.size() >= sizeof(addr.sun_path))
+    return IpcSocketState::Stale;
+  WSADATA wsa;
+  if (::WSAStartup(MAKEWORD(2, 2), &wsa) != 0)
+    return IpcSocketState::Stale;
+  IpcSocketState state = IpcSocketState::Stale;
+  const SOCKET s = ::socket(AF_UNIX, SOCK_STREAM, 0);
+  if (s != INVALID_SOCKET) {
+    addr.sun_family = AF_UNIX;
+    std::memcpy(addr.sun_path, path.c_str(), path.size());
+    // Blocking: a non-blocking connect could leave a stale file undecided.
+    // Nobody listening is refused at once.
+    if (::connect(s, reinterpret_cast<sockaddr *>(&addr), sizeof(addr)) == 0)
+      state = IpcSocketState::Live;
+    ::closesocket(s);
+  }
+  ::WSACleanup();
+  return state;
+#else
+  return IpcSocketState::Stale;
+#endif
 #else
   struct stat st {};
   if (::lstat(path.c_str(), &st) != 0)

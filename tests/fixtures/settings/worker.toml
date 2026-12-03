@@ -7,7 +7,20 @@ frontend_address = "tcp://localhost:44350"
 backend_address = "tcp://localhost:44351"
 timecode_fps = 25
 
+# Nothing ever binds 44352: the idle test cases rely on that. The cases with
+# a dealer get a section (and port) each, because ctest runs every case in
+# parallel and a PUSH hands its messages to whichever PULLs are connected.
 [pulltest]
 pub_topic = "pulltest_out"
 sub_topic = ["pulltest_in"]
 dealer_address = "tcp://localhost:44352"
+
+[pulltest_deliver]
+pub_topic = "pulltest_out"
+sub_topic = ["pulltest_in"]
+dealer_address = "tcp://localhost:44355"
+
+[pulltest_malformed]
+pub_topic = "pulltest_out"
+sub_topic = ["pulltest_in"]
+dealer_address = "tcp://localhost:44356"

@@ -111,6 +111,36 @@ TEST_CASE("Watcher does not fire when the file is left untouched",
   fs::remove(file_path);
 }
 
+TEST_CASE("Watcher ignores writes to other files in the same directory",
+          "[watcher]") {
+  // On Windows the change notification covers the whole directory: the
+  // watched file next to a busy one (a broker's mads.ini next to its logs)
+  // must still count as untouched.
+  auto file_path = unique_temp_file("quiet");
+  auto sibling = unique_temp_file("busy");
+  {
+    std::ofstream ofs(file_path);
+    ofs << "initial\n";
+  }
+
+  Mads::Watcher watcher(file_path.string());
+  std::atomic<bool> called{false};
+  std::thread t([&]() {
+    watcher.watch([&](const std::string &) { called = true; });
+  });
+
+  for (int i = 0; i < 8 && !called; ++i) {
+    std::ofstream(sibling, std::ios::app) << "line " << i << "\n";
+    std::this_thread::sleep_for(std::chrono::milliseconds(150));
+  }
+  watcher.stop();
+  t.join();
+  CHECK_FALSE(called.load());
+
+  fs::remove(file_path);
+  fs::remove(sibling);
+}
+
 TEST_CASE("Watcher::stop() ends watch() promptly and the watcher is reusable",
           "[watcher]") {
   auto file_path = unique_temp_file("stop");

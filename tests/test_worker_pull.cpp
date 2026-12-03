@@ -31,21 +31,22 @@ std::string fixture() {
   return std::string(MADS_TEST_FIXTURES_DIR) + "/settings/worker.toml";
 }
 
-std::unique_ptr<Mads::Worker> make_worker() {
-  auto w = std::make_unique<Mads::Worker>("pulltest", fixture());
+std::unique_ptr<Mads::Worker>
+make_worker(std::string const &name = "pulltest") {
+  auto w = std::make_unique<Mads::Worker>(name, fixture());
   w->init(false, false);
   w->connect(0ms);
   return w;
 }
 
 // The dealer's side of the PUSH/PULL pair: binds where the fixture points
-// the worker's PULL socket.
+// the PULL socket of the worker made from the same section.
 struct DealerStub {
   zmq::context_t ctx;
   zmq::socket_t sock;
-  DealerStub() : sock(ctx, zmq::socket_type::push) {
+  explicit DealerStub(uint16_t port) : sock(ctx, zmq::socket_type::push) {
     sock.set(zmq::sockopt::linger, 0);
-    sock.bind(mads_test::loopback(44352));
+    sock.bind(mads_test::loopback(port));
   }
   void send(const std::string &payload) {
     zmq::multipart_t m;
@@ -88,8 +89,8 @@ TEST_CASE("pull(0ms) polls without blocking", "[worker][pull]") {
 
 TEST_CASE("pull() still delivers a work item pushed by the dealer",
           "[worker][pull]") {
-  DealerStub dealer;
-  auto w = make_worker();
+  DealerStub dealer(44355);
+  auto w = make_worker("pulltest_deliver");
   w->set_receive_timeout(200);
 
   // PUSH/PULL needs the connection established before a send is routed
@@ -103,8 +104,8 @@ TEST_CASE("pull() still delivers a work item pushed by the dealer",
 
 TEST_CASE("pull() reports malformed JSON as an error payload",
           "[worker][pull]") {
-  DealerStub dealer;
-  auto w = make_worker();
+  DealerStub dealer(44356);
+  auto w = make_worker("pulltest_malformed");
   w->set_receive_timeout(200);
 
   json got;

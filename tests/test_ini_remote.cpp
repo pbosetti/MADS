@@ -2,7 +2,8 @@
 // EditService on its own, and end to end over a CURVE ROUTER socket guarded
 // by ZapAuth's per-domain allowlist.
 //
-// Port: 44750 (range 44750-44759, see mads_test_helpers.hpp).
+// Ports: 44750-44759 (see mads_test_helpers.hpp), a distinct one for each
+// TEST_CASE that binds: ctest runs them in parallel.
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
 #include <nlohmann/json.hpp>
@@ -22,6 +23,7 @@
 #include <zmq.hpp>
 #include <zmq_addon.hpp>
 
+#include "detail/runtime_dir.hpp"
 #include "ini_editor.hpp"
 #include "mads_test_helpers.hpp"
 #include "remote_edit.hpp"
@@ -583,9 +585,10 @@ struct EditServer {
   EditService service{settings.file, 5};
   std::atomic<bool> running{true};
   std::thread thread;
-  std::string endpoint = mads_test::loopback(44750);
+  std::string endpoint;
 
-  EditServer() {
+  // A port per TEST_CASE: ctest runs them in parallel.
+  explicit EditServer(uint16_t port) : endpoint(mads_test::loopback(port)) {
     zap.allow("127.0.0.1");
     // The intruder is a valid *bus* key but not an editor key.
     zap.configure_curve(intruder.public_key);
@@ -615,7 +618,7 @@ struct EditServer {
 
 TEST_CASE("RemoteSource edits the file through the CURVE edit socket",
           "[ini][remote]") {
-  EditServer server;
+  EditServer server(44750);
   RemoteSource source(server.endpoint, server.keys(server.editor), std::nullopt,
                       3000ms);
 
@@ -647,7 +650,7 @@ TEST_CASE("RemoteSource edits the file through the CURVE edit socket",
 
 TEST_CASE("RemoteSource with a non-editor key gets no answer",
           "[ini][remote]") {
-  EditServer server;
+  EditServer server(44759);
   RemoteSource source(server.endpoint, server.keys(server.intruder),
                       std::nullopt, 500ms);
   REQUIRE_THROWS_AS(source.load(), std::runtime_error);
@@ -717,7 +720,8 @@ struct IpcServer {
         error = std::current_exception();
       }
     });
-    for (int i = 0; i < 100 && !fs::exists(path) && !error; ++i)
+    for (int i = 0;
+         i < 100 && !Mads::detail::socket_file_exists(path) && !error; ++i)
       std::this_thread::sleep_for(20ms);
   }
   ~IpcServer() {
@@ -782,10 +786,10 @@ TEST_CASE("serve() removes its ipc socket file on return", "[ini][remote]") {
   {
     IpcServer server(false);
     path = server.path;
-    REQUIRE(fs::exists(path));
+    REQUIRE(Mads::detail::socket_file_exists(path));
     server.running.store(false);
     server.thread.join();
-    CHECK_FALSE(fs::exists(path));
+    CHECK_FALSE(Mads::detail::socket_file_exists(path));
   }
 }
 

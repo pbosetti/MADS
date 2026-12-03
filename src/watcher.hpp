@@ -50,8 +50,10 @@ public:
     std::string dir_path = file_path.parent_path().string();
     if (dir_path.empty()) dir_path = ".";
     _change_handle = FindFirstChangeNotificationA(
-        dir_path.c_str(), FALSE, FILE_NOTIFY_CHANGE_LAST_WRITE);
-    _last_change_time = std::chrono::steady_clock::now() - std::chrono::seconds(1);
+        dir_path.c_str(), FALSE,
+        FILE_NOTIFY_CHANGE_LAST_WRITE | FILE_NOTIFY_CHANGE_SIZE |
+            FILE_NOTIFY_CHANGE_FILE_NAME);
+    changed_on_disk(); // the baseline
 #endif
   }
 
@@ -109,7 +111,24 @@ private:
 #elif defined(_WIN32)
   DWORD _to;
   HANDLE _change_handle;
-  std::chrono::steady_clock::time_point _last_change_time;
+  fs::file_time_type _last_write{};
+  std::uintmax_t _last_size = 0;
+
+  // Change notifications cover the whole directory, so they only wake the
+  // loop up: the file itself changed when its write time or size did. While
+  // it is missing (mid-replace) nothing is reported; its return is.
+  bool changed_on_disk() {
+    std::error_code ec;
+    const auto write = fs::last_write_time(_file_name, ec);
+    if (ec)
+      return false;
+    const auto size = fs::file_size(_file_name, ec);
+    if (ec || (write == _last_write && size == _last_size))
+      return false;
+    _last_write = write;
+    _last_size = size;
+    return true;
+  }
 #endif
 
   // Both inotify and kqueue watch an inode, not a path. Editors and
@@ -196,21 +215,13 @@ private:
     }
     return rc > 0 ? 1 : 0;
 #elif defined(_WIN32)
-    // Debounce: only report a change if enough time has passed since the last one
-    auto now = std::chrono::steady_clock::now();
-    // Bounded wait instead of INFINITE, so stop() stays responsive.
-    if (WaitForSingleObject(_change_handle, _to > 0 ? _to : 1000) == WAIT_OBJECT_0) {
-      if (now - _last_change_time > std::chrono::milliseconds(1000)) {
-        _last_change_time = now;
-        FindNextChangeNotification(_change_handle);  // Re-arm for next change
-        return 1;
-      } else {
-        FindNextChangeNotification(_change_handle);  // Re-arm for next change
-        return 0;  // Suppress duplicate
-      }
-    } else {
-      return 0;
-    }
+    // Bounded wait instead of INFINITE, so stop() stays responsive. The file
+    // is compared on a timeout too, so a missed notification loses nothing,
+    // and the several notifications of one save report it once.
+    if (WaitForSingleObject(_change_handle, _to > 0 ? _to : 1000) ==
+        WAIT_OBJECT_0)
+      FindNextChangeNotification(_change_handle); // re-arm
+    return changed_on_disk() ? 1 : 0;
 #endif
   }
 };

@@ -11,7 +11,7 @@
 // file-level comment for why the pugg-based plugin *loading* itself is
 // exercised in src/main/doctor.cpp instead, not here).
 //
-// Port range for this file: 42700-42799 (fresh, disjoint from every other
+// Port range for this file: 43000-43099 (fresh, disjoint from every other
 // suite's documented range in mads_test_helpers.hpp).
 #include <catch2/catch_test_macros.hpp>
 
@@ -219,7 +219,7 @@ TEST_CASE("evaluate_broker_reachable reports pass/fail for known reachability",
 
 TEST_CASE("check_broker_reachable passes against a reachable fake broker",
          "[doctor][broker]") {
-  const uint16_t port = 42700;
+  const uint16_t port = 43000;
   FakeBroker broker(port);
   broker.start();
 
@@ -229,7 +229,7 @@ TEST_CASE("check_broker_reachable passes against a reachable fake broker",
 
 TEST_CASE("check_broker_reachable fails against an unreachable broker",
          "[doctor][broker]") {
-  const uint16_t port = 42701; // intentionally nothing bound here
+  const uint16_t port = 43001; // intentionally nothing bound here
   auto r = Mads::Doctor::check_broker_reachable(mads_test::loopback(port), 300ms);
   REQUIRE(r.status == Status::Fail);
 }
@@ -241,7 +241,7 @@ TEST_CASE("check_broker_reachable fails against an unreachable broker",
 // very same URI.
 TEST_CASE("check_broker_reachable reaches a CURVE broker only when given keys",
          "[doctor][broker][curve]") {
-  const uint16_t port = 42704;
+  const uint16_t port = 43004;
   TempDir dir("broker_curve");
   auto client_kp = Mads::generate_keypair();
   auto server_kp = Mads::generate_keypair();
@@ -269,7 +269,7 @@ TEST_CASE("check_broker_reachable reaches a CURVE broker only when given keys",
 // must fail too, and say which way round the mismatch is.
 TEST_CASE("check_broker_reachable with keys fails against a plain broker",
          "[doctor][broker][curve]") {
-  const uint16_t port = 42705;
+  const uint16_t port = 43005;
   TempDir dir("broker_plain_vs_curve");
   auto client_kp = Mads::generate_keypair();
   auto server_kp = Mads::generate_keypair();
@@ -293,7 +293,7 @@ TEST_CASE("check_broker_reachable reports missing key files as no response",
          "[doctor][broker][curve]") {
   Mads::Doctor::CurveKeyCheck cfg;
   cfg.key_dir = "/no/such/curve/key/dir/at/all";
-  auto r = Mads::Doctor::check_broker_reachable(mads_test::loopback(42706), 300ms, cfg);
+  auto r = Mads::Doctor::check_broker_reachable(mads_test::loopback(43006), 300ms, cfg);
   REQUIRE(r.status == Status::Fail);
 }
 
@@ -502,7 +502,7 @@ TEST_CASE("evaluate_port_available inverts probe_tcp_port's pass/fail mapping",
 
 TEST_CASE("check_port_available fails when something is already listening",
          "[doctor][port]") {
-  const uint16_t port = 42702;
+  const uint16_t port = 43002;
   FakeListener listener(port);
   auto r = Mads::Doctor::check_port_available("127.0.0.1", port, 300ms);
   REQUIRE(r.status == Status::Fail);
@@ -510,7 +510,7 @@ TEST_CASE("check_port_available fails when something is already listening",
 }
 
 TEST_CASE("check_port_available passes when nothing is listening", "[doctor][port]") {
-  const uint16_t port = 42703; // intentionally nothing bound here
+  const uint16_t port = 43003; // intentionally nothing bound here
   auto r = Mads::Doctor::check_port_available("127.0.0.1", port, 300ms);
   REQUIRE(r.status == Status::Pass);
   REQUIRE(r.message.find("is free") != std::string::npos);
