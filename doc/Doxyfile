@@ -92,6 +92,8 @@ FULL_SIDEBAR           = NO
 SEARCHENGINE           = YES
 SERVER_BASED_SEARCH    = NO
 EXTERNAL_SEARCH        = NO
+# Formulas are rendered in the browser: no LaTeX install needed to build.
+USE_MATHJAX            = YES
 
 GENERATE_LATEX         = NO
 GENERATE_MAN           = NO
