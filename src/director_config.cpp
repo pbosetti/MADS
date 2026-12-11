@@ -51,6 +51,10 @@
 //    choice (NEW_FEATURES.md P5 "Parser ownership"), not a fidelity target.
 //  - `terminal`/`tty` are GUI-only (attach windows); headless execution
 //    ignores them, matching NEW_FEATURES.md.
+//  - v3.1 addition: a `[broker]` table *without* `command` is not a process
+//    but an embedded broker (DirectorConfig::broker) that `mads up` and the
+//    GUI run in-process; `after = "broker"` still names it. With `command`
+//    it is an ordinary process, as in v2.4.2.
 
 #include "detail/director_config.hpp"
 
@@ -184,6 +188,49 @@ bool parse_director_section(const toml::table &table, DirectorConfig *config,
     config->sample_rate_seconds = sample_rate_seconds;
   }
 
+  return true;
+}
+
+// Parses a `[broker]` table that has no `command` (see EmbeddedBrokerConfig).
+bool parse_embedded_broker(const toml::table &table, DirectorConfig *config,
+                           std::vector<std::string> *warnings,
+                           std::string *out_error) {
+  EmbeddedBrokerConfig broker;
+  const std::pair<const char *, std::string *> strings[] = {
+      {"settings", &broker.settings}, {"section", &broker.section},
+      {"room", &broker.room},         {"crypto", &broker.crypto},
+      {"keys_dir", &broker.keys_dir}};
+  for (const auto &[key, node] : table) {
+    const std::string name(key.str());
+    if (name == "retry_discovery") {
+      const auto value = node.value<bool>();
+      if (!value.has_value()) {
+        *out_error = "Section '[broker]' key 'retry_discovery' must be a "
+                     "boolean.";
+        return false;
+      }
+      broker.retry_discovery = *value;
+      continue;
+    }
+    const auto field =
+        std::find_if(std::begin(strings), std::end(strings),
+                     [&](const auto &entry) { return name == entry.first; });
+    if (field == std::end(strings)) {
+      if (warnings != nullptr) {
+        warnings->push_back("director.toml: unknown key '" + name +
+                            "' in section '[broker]' ignored (an embedded "
+                            "broker has no 'command')");
+      }
+      continue;
+    }
+    const auto value = node.value<std::string>();
+    if (!value.has_value()) {
+      *out_error = "Section '[broker]' key '" + name + "' must be a string.";
+      return false;
+    }
+    *field->second = *value;
+  }
+  config->broker = std::move(broker);
   return true;
 }
 
@@ -494,6 +541,13 @@ load_director_config(const std::string &path, std::string *out_error,
         }
         continue;
       }
+      if (section_name == kEmbeddedBrokerName && !table->contains("command")) {
+        if (!parse_embedded_broker(*table, &config, out_warnings, out_error)) {
+          return std::nullopt;
+        }
+        names.insert(section_name);
+        continue;
+      }
 
       RawProcess process;
       if (!parse_process(section_name, *table, &process, out_warnings,
@@ -509,7 +563,7 @@ load_director_config(const std::string &path, std::string *out_error,
       raw_processes.push_back(std::move(process));
     }
 
-    if (raw_processes.empty()) {
+    if (raw_processes.empty() && !config.broker.has_value()) {
       *out_error = "Config must include at least one process section like [api].";
       return std::nullopt;
     }
@@ -519,6 +573,9 @@ load_director_config(const std::string &path, std::string *out_error,
     // Validate `after` targets and build the base-name dependency graph.
     std::unordered_map<std::string, std::string> after_of;
     std::unordered_map<std::string, int> scale_of;
+    if (config.broker.has_value()) {
+      scale_of[kEmbeddedBrokerName] = 1;
+    }
     for (const auto &process : raw_processes) {
       scale_of[process.name] = process.scale;
       if (process.after.has_value()) {
@@ -528,7 +585,11 @@ load_director_config(const std::string &path, std::string *out_error,
                       *process.after + "'.";
           return std::nullopt;
         }
-        after_of[process.name] = *process.after;
+        // The embedded broker is not a process: nothing to order it against.
+        if (!(config.broker.has_value() &&
+              *process.after == kEmbeddedBrokerName)) {
+          after_of[process.name] = *process.after;
+        }
       }
     }
 

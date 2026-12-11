@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "detail/director_config.hpp"
+#include "detail/embedded_broker.hpp"
 
 namespace fs = std::filesystem;
 
@@ -549,5 +550,109 @@ TEST_CASE("an absolute workdir is used verbatim", "[director_config]") {
   auto config = Mads::load_director_config(path.string(), &error);
   REQUIRE(config.has_value());
   REQUIRE(config->processes[0].workdir == fs::path(abs_dir).string());
+  fs::remove(path);
+}
+
+// ---------------------------------------------------------------------------
+// Embedded broker: a `[broker]` section without `command`
+// ---------------------------------------------------------------------------
+
+TEST_CASE("an empty [broker] is an embedded broker that 'after' can name",
+          "[director_config]") {
+  auto path = write_temp_toml("[broker]\n"
+                              "[api]\ncommand = \"echo api\"\n"
+                              "after = \"broker\"\nscale = 2\n",
+                              "embedded_empty");
+  std::string error;
+  auto config = Mads::load_director_config(path.string(), &error);
+  REQUIRE(config.has_value());
+  REQUIRE(config->broker.has_value());
+  CHECK(config->broker->settings.empty());
+  CHECK_FALSE(config->broker->retry_discovery);
+  REQUIRE(config->processes.size() == 2);
+  CHECK(find_proc(*config, "broker") == nullptr);
+  for (const auto &p : config->processes) {
+    CHECK(p.after == std::vector<std::string>{"broker"});
+  }
+  fs::remove(path);
+}
+
+TEST_CASE("an embedded [broker] alone is a valid config", "[director_config]") {
+  auto path = write_temp_toml("[broker]\n", "embedded_alone");
+  std::string error;
+  auto config = Mads::load_director_config(path.string(), &error);
+  REQUIRE(config.has_value());
+  CHECK(config->broker.has_value());
+  CHECK(config->processes.empty());
+  fs::remove(path);
+}
+
+TEST_CASE("embedded [broker] keys are parsed, unknown ones warned about",
+          "[director_config]") {
+  auto path = write_temp_toml("[broker]\nsettings = \"cfg/my.ini\"\n"
+                              "section = \"hub\"\nroom = \"lab\"\n"
+                              "crypto = \"broker\"\nkeys_dir = \"keys\"\n"
+                              "retry_discovery = true\nrelaunch = true\n",
+                              "embedded_keys");
+  std::string error;
+  std::vector<std::string> warnings;
+  auto config = Mads::load_director_config(path.string(), &error, &warnings);
+  REQUIRE(config.has_value());
+  REQUIRE(config->broker.has_value());
+  const auto &b = *config->broker;
+  CHECK(b.settings == "cfg/my.ini");
+  CHECK(b.section == "hub");
+  CHECK(b.room == "lab");
+  CHECK(b.crypto == "broker");
+  CHECK(b.keys_dir == "keys");
+  CHECK(b.retry_discovery);
+  REQUIRE(warnings.size() == 1);
+  CHECK(warnings[0].find("relaunch") != std::string::npos);
+
+  const auto opts = Mads::embedded_broker_options(b, config->base_dir);
+  CHECK(fs::path(opts.settings_path) == config->base_dir / "cfg/my.ini");
+  CHECK(opts.section == "hub");
+  CHECK(opts.room == "lab");
+  CHECK(opts.crypto_key == "broker");
+  CHECK(opts.keys_dir == config->base_dir / "keys");
+  CHECK(opts.retry_discovery);
+
+  // The "Copy TOML" text loads back to the same settings.
+  auto again_path =
+      write_temp_toml(Mads::embedded_broker_toml(b), "embedded_roundtrip");
+  auto again = Mads::load_director_config(again_path.string(), &error);
+  REQUIRE(again.has_value());
+  REQUIRE(again->broker.has_value());
+  CHECK(again->broker->settings == b.settings);
+  CHECK(again->broker->section == b.section);
+  CHECK(again->broker->room == b.room);
+  CHECK(again->broker->crypto == b.crypto);
+  CHECK(again->broker->keys_dir == b.keys_dir);
+  CHECK(again->broker->retry_discovery == b.retry_discovery);
+  fs::remove(path);
+  fs::remove(again_path);
+}
+
+TEST_CASE("an embedded [broker] key of the wrong type is rejected",
+          "[director_config]") {
+  auto path = write_temp_toml("[broker]\nroom = 3\n", "embedded_bad_type");
+  std::string error;
+  auto config = Mads::load_director_config(path.string(), &error);
+  REQUIRE_FALSE(config.has_value());
+  CHECK(error.find("room") != std::string::npos);
+  fs::remove(path);
+}
+
+TEST_CASE("a [broker] with 'command' is still an ordinary process",
+          "[director_config]") {
+  auto path = write_temp_toml("[broker]\ncommand = \"mads broker\"\n"
+                              "[api]\ncommand = \"echo\"\nafter = \"broker\"\n",
+                              "external_broker");
+  std::string error;
+  auto config = Mads::load_director_config(path.string(), &error);
+  REQUIRE(config.has_value());
+  CHECK_FALSE(config->broker.has_value());
+  REQUIRE(find_proc(*config, "broker") != nullptr);
+  CHECK(index_of(*config, "broker") < index_of(*config, "api"));
   fs::remove(path);
 }

@@ -289,6 +289,10 @@ int run_plan_check(const string &path) {
       << endl;
   cout << style::bold << "Expanded plan (start order):" << style::reset
       << endl;
+  if (config->broker.has_value()) {
+    cout << "  " << style::bold << kEmbeddedBrokerName << style::reset
+         << fg::cyan << " [embedded]" << fg::reset << "\n";
+  }
   for (const auto &p : config->processes) {
     cout << "  " << style::bold << p.name << style::reset;
     if (!p.enabled) {

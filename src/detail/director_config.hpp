@@ -102,6 +102,26 @@ struct ProcessConfig {
 };
 
 /**
+ * @brief A `[broker]` section without `command`: the director runs a
+ * Mads::Broker in its own process instead of launching one. Fields keep the
+ * file's raw text (empty = the broker's default) so a GUI can edit them and
+ * write them back; see detail/embedded_broker.hpp for the conversion to
+ * Mads::Broker::Options. A `[broker]` section *with* `command` is an
+ * ordinary process, as before.
+ */
+struct EmbeddedBrokerConfig {
+  std::string settings;  // settings file; relative to the config's directory
+  std::string section;   // settings section with the broker's keys
+  std::string room;      // service-discovery room
+  std::string crypto;    // CURVE broker key name; empty = plain tcp
+  std::string keys_dir;  // CURVE keys; relative to the config's directory
+  bool retry_discovery = false;
+};
+
+/// Process name that `after` uses to depend on the embedded broker.
+constexpr const char *kEmbeddedBrokerName = "broker";
+
+/**
  * @brief A fully parsed, validated, expanded `director.toml`. `processes` is
  * already in a valid topological start order (every entry's `after` names
  * appear earlier in the vector), so `mads up` can just iterate it in order.
@@ -111,6 +131,7 @@ struct DirectorConfig {
   double sample_rate_seconds = 2.0;       // GUI-only, ignored headless
   std::filesystem::path base_dir;         // directory containing the config
   std::vector<ProcessConfig> processes;   // topologically ordered
+  std::optional<EmbeddedBrokerConfig> broker; // `[broker]` without `command`
 };
 
 /**

@@ -17,6 +17,7 @@ exits, exactly what systemd Type=simple / Docker / CI expect.
 Author(s): Paolo Bosetti
 */
 #include "../detail/director_config.hpp"
+#include "../detail/embedded_broker.hpp"
 #include "../exec_path.hpp"
 #include "../mads.hpp"
 #include "../detail/up_supervisor.hpp"
@@ -72,6 +73,13 @@ string describe_ready(const ProcessConfig &p, bool crypto) {
 }
 
 void print_plan(const DirectorConfig &config, bool crypto) {
+  if (config.broker.has_value()) {
+    const auto opts = embedded_broker_options(*config.broker, config.base_dir);
+    cout << style::bold << "Embedded broker" << style::reset << " (settings "
+         << opts.settings_path << ", section [" << opts.section << "]"
+         << (opts.crypto_key.empty() ? "" : ", CURVE") << "), started first"
+         << endl;
+  }
   cout << style::bold << "Expanded plan (" << config.processes.size()
        << " process instance(s), start order):" << style::reset << endl;
   for (const auto &p : config.processes) {
@@ -221,6 +229,34 @@ int main(int argc, char *argv[]) {
       cerr << fg::red << "Error: --until-exit target '"
           << *up_options.until_exit << "' is not a process in '" << path
           << "'" << fg::reset << endl;
+      return EXIT_FAILURE;
+    }
+  }
+
+  // Started before any process, stopped (by its destructor) after all of
+  // them have been torn down.
+  optional<Broker> broker;
+  if (config->broker.has_value()) {
+    broker.emplace(embedded_broker_options(*config->broker, config->base_dir));
+    if (!up_options.quiet) {
+      broker->on_log = [](Broker::Severity sev, string const &text) {
+        auto &os = (sev == Broker::Severity::Warn ||
+                    sev == Broker::Severity::Error)
+                       ? cerr
+                       : cout;
+        os << "[" << kEmbeddedBrokerName << "] " << text << "\n";
+      };
+    } else {
+      broker->on_log = [](Broker::Severity sev, string const &text) {
+        if (sev == Broker::Severity::Error)
+          cerr << "[" << kEmbeddedBrokerName << "] " << text << "\n";
+      };
+    }
+    try {
+      broker->start();
+    } catch (const exception &e) {
+      cerr << fg::red << "mads up: embedded broker failed to start: "
+           << e.what() << fg::reset << endl;
       return EXIT_FAILURE;
     }
   }
