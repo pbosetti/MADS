@@ -1,6 +1,7 @@
 add_library(mads_director_core STATIC
   attach_client.cpp
   attach_launcher.cpp
+  embedded_broker_host.cpp
   example_config.cpp
   process_manager.cpp
   platform_process_posix.cpp

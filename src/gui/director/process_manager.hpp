@@ -1,9 +1,11 @@
 #pragma once
 
 #include "../../detail/director_config.hpp"
+#include "embedded_broker_host.hpp"
 
 #include <cstdint>
 #include <deque>
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
@@ -58,6 +60,10 @@ class ProcessManager {
   bool attach_process(std::size_t index, std::string* out_error);
   bool open_external_attach(std::size_t index, const std::string& executable_path, std::string* out_error);
 
+  /// The broker director.toml asks the director to run itself (a `[broker]`
+  /// section without `command`), or nullptr.
+  EmbeddedBrokerHost* embedded_broker() { return _broker.get(); }
+
  private:
   struct ManagedProcess;
   struct ExternalAttachSession {
@@ -83,10 +89,12 @@ class ProcessManager {
   void poll_external_attach();
   void close_external_attach(const std::string& reason);
   void enforce_log_limit(ManagedProcess* process);
+  void configure_broker(const Mads::DirectorConfig& config);
 
   std::vector<ManagedProcess> _processes;
   ExternalAttachSession _external_attach;
   std::optional<std::string> _terminal_command;
   double _sample_rate_seconds = 2.0;
   std::uint64_t _last_sample_tick_ms = 0;
+  std::unique_ptr<EmbeddedBrokerHost> _broker;
 };

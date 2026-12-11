@@ -116,6 +116,7 @@ struct EmbeddedBrokerConfig {
   std::string crypto;    // CURVE broker key name; empty = plain tcp
   std::string keys_dir;  // CURVE keys; relative to the config's directory
   bool retry_discovery = false;
+  bool operator==(const EmbeddedBrokerConfig &) const = default;
 };
 
 /// Process name that `after` uses to depend on the embedded broker.

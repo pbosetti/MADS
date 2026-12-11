@@ -120,7 +120,23 @@ bool ProcessManager::initialize(const Mads::DirectorConfig& config, std::string*
     _processes.push_back(std::move(managed));
   }
 
+  configure_broker(config);
   return true;
+}
+
+// Starts, replaces or drops the embedded broker to match `config`. Unchanged
+// options keep the running broker (and its session edits) untouched.
+void ProcessManager::configure_broker(const Mads::DirectorConfig& config) {
+  if (!config.broker.has_value()) {
+    _broker.reset();
+    return;
+  }
+  if (_broker && _broker->config() == *config.broker && _broker->base_dir() == config.base_dir) {
+    return;
+  }
+  _broker.reset();  // a new one cannot bind while the old one holds the ports
+  _broker = std::make_unique<EmbeddedBrokerHost>(*config.broker, config.base_dir);
+  _broker->start(nullptr);  // a failure is shown in the broker panel
 }
 
 bool ProcessManager::reload(const Mads::DirectorConfig& config, std::string* out_error) {
@@ -192,6 +208,7 @@ bool ProcessManager::reload(const Mads::DirectorConfig& config, std::string* out
   }
 
   _processes = std::move(reloaded);
+  configure_broker(config);
   return true;
 }
 
@@ -220,6 +237,9 @@ void ProcessManager::launch_ready_processes() {
 
 void ProcessManager::tick() {
   poll_external_attach();
+  if (_broker) {
+    _broker->tick(std::chrono::duration<double>(_sample_rate_seconds));
+  }
 
   for (std::size_t i = 0; i < _processes.size(); ++i) {
     auto& process = _processes[i];
@@ -542,6 +562,9 @@ bool ProcessManager::can_start(const ManagedProcess& process) const {
                                    [&](const ManagedProcess& candidate) { return candidate.view.name == dep_name; });
 
     if (iter == _processes.end()) {
+      if (dep_name == Mads::kEmbeddedBrokerName && _broker && _broker->running()) {
+        continue;
+      }
       return false;
     }
 
