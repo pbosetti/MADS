@@ -24,6 +24,7 @@ Author(s): Paolo Bosetti
 #include "../detail/broker_probe.hpp"
 #include "../detail/endpoint.hpp"
 #include "../detail/keypress.hpp"
+#include "../detail/terminal_size.hpp"
 #include "../exec_path.hpp"
 #include "../mads.hpp"
 #include <array>
@@ -533,25 +534,6 @@ private:
 #endif
   }
 
-  static void size(size_t &width, size_t &height) {
-    width = 80;
-    height = 24;
-#ifdef _WIN32
-    CONSOLE_SCREEN_BUFFER_INFO info;
-    if (GetConsoleScreenBufferInfo(GetStdHandle(STD_OUTPUT_HANDLE), &info)) {
-      width = info.srWindow.Right - info.srWindow.Left + 1;
-      height = info.srWindow.Bottom - info.srWindow.Top + 1;
-    }
-#else
-    struct winsize ws;
-    if (ioctl(STDOUT_FILENO, TIOCGWINSZ, &ws) == 0 && ws.ws_col > 0 &&
-        ws.ws_row > 0) {
-      width = ws.ws_col;
-      height = ws.ws_row;
-    }
-#endif
-  }
-
   // Number of code points of a UTF-8 string.
   static size_t cols(string const &s) {
     size_t n = 0;
@@ -609,7 +591,7 @@ private:
     if (!_active)
       return;
     size_t width, height;
-    size(width, height);
+    Mads::detail::terminal_size(width, height);
     const auto up = chrono::duration_cast<chrono::seconds>(
                         chrono::steady_clock::now() - _started)
                         .count();

@@ -17,6 +17,7 @@ Author: Paolo Bosetti, July 2024
 #include "../detail/release_tag.hpp"
 #include "../detail/https_client.hpp"
 #include "../detail/terminal_logo_renderer.hpp"
+#include "../detail/terminal_size.hpp"
 #include "../service_discovery.hpp"
 #include "../ini/ini_cli.hpp"
 #ifdef _WIN32
@@ -29,6 +30,7 @@ Author: Paolo Bosetti, July 2024
 #include <winsock2.h>
 #endif
 #include <cxxopts.hpp>
+#include <algorithm>
 #include <array>
 #include <cstdio>
 #include <filesystem>
@@ -954,7 +956,6 @@ int main(int argc, char **argv) {
     return 0;
   }
 
-#define FIELD_WIDTH 15
 #ifndef _WIN32
   auto logo = filesystem::path(image_dir) / "logo_white.png";
   if(filesystem::exists(logo)) {
@@ -973,24 +974,46 @@ int main(int argc, char **argv) {
         << style::reset << " for help and guides" << endl
         << style::bold << "Available mads subcommands:" 
         << style::reset << endl;
-  for (auto const &cmd : ext_commands) {
-    cout << setw(FIELD_WIDTH) << cmd << style::italic << " (wraps "
-         << MADS_PREFIX << cmd << ")" << style::reset << endl;
-  }
-  if (!includes(ext_commands, "ini")) {
-    cout << setw(FIELD_WIDTH) << "ini" << style::italic << " (internal)"
-         << style::reset << endl;
-  }
-  cout << setw(FIELD_WIDTH) << "update" << style::italic << " (internal)"
-       << style::reset << endl;
-  cout << setw(FIELD_WIDTH) << "beta" << style::italic << " (internal)"
-       << style::reset << endl;
-  cout << setw(FIELD_WIDTH) << "setup-python" << style::italic << " (internal)"
-       << style::reset << endl;
+  // Subcommands in columns, filled top to bottom like `ls`: roman ones run
+  // mads-<name>, italic ones are built into this executable.
+  vector<pair<string, bool>> commands; // name, internal
+  for (auto const &cmd : ext_commands)
+    commands.emplace_back(cmd, false);
+  if (!includes(ext_commands, "ini"))
+    commands.emplace_back("ini", true);
+  for (auto const *cmd : {"update", "beta", "setup-python"})
+    commands.emplace_back(cmd, true);
 #ifdef __linux__
-  cout << setw(FIELD_WIDTH) << "service" << style::italic << " (internal)"
-       << style::reset << endl;
+  commands.emplace_back("service", true);
 #endif
+  sort(commands.begin(), commands.end());
+
+  size_t width, height;
+  Mads::detail::terminal_size(width, height);
+  size_t name_width = 0;
+  for (auto const &cmd : commands)
+    name_width = max(name_width, cmd.first.size());
+  const size_t indent = 2, col_width = name_width + 3;
+  const size_t n_cols =
+      max<size_t>(1, (width > indent ? width - indent : 0) / col_width);
+  const size_t n_rows = (commands.size() + n_cols - 1) / n_cols;
+  for (size_t row = 0; row < n_rows; ++row) {
+    cout << string(indent, ' ');
+    for (size_t col = 0; col < n_cols; ++col) {
+      const size_t i = col * n_rows + row;
+      if (i >= commands.size())
+        break;
+      auto const &[name, internal] = commands[i];
+      if (internal)
+        cout << style::italic;
+      cout << name << style::reset;
+      if (i + n_rows < commands.size())
+        cout << string(col_width - name.size(), ' ');
+    }
+    cout << endl;
+  }
+  cout << style::dim << "roman: wraps " << MADS_PREFIX << "<name>, "
+       << style::italic << "italic: internal" << style::reset << endl;
 
   return 0;
 }
