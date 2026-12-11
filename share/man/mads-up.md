@@ -61,6 +61,37 @@ expands `${ID}` to 10, 11 and 12. It offsets `${ID}` only: the instance *names* 
 This is Director's own key and behaviour (added in `mads_director` v2.4.2), not a **mads-up** extension --
 the same file scales identically in the GUI and here. A negative value is rejected at load time.
 
+## The embedded broker
+
+A `[broker]` section **without** a `command` key is not a process: **mads-up** (like **mads-director**)
+runs the MADS broker inside its own process instead of launching **mads-broker**. It is started before
+any process and stopped after all of them, its log lines are prefixed with `[broker]`, and
+`after = "broker"` still names it. All of its keys are optional, so an empty section is enough:
+
+```toml
+[broker]                 # all keys optional:
+settings = "mads.ini"    # default: mads.ini next to director.toml, else <prefix>/etc/mads.ini
+section = "broker"       # settings section with the broker's own keys
+room = "mads"            # service-discovery room
+crypto = "broker"        # CURVE broker key name; default: plain tcp
+keys_dir = "keys"        # CURVE keys directory; default: <prefix>/etc
+retry_discovery = false  # keep retrying UDP discovery when the network is not up yet
+```
+
+Relative `settings` and `keys_dir` paths resolve against the directory of `director.toml`. The
+broker's ports and other own keys come from its section of the settings file, as for **mads-broker**.
+A `[broker]` section *with* a `command` is an ordinary process, as before. With **\-\-quiet**, only
+the broker's errors are printed; **\-\-dry-run** lists the embedded broker first.
+
+An embedded broker is convenient for a self-contained plan, but it is never relaunched, and a crash in it
+ends **mads-up** with it. For unattended runs prefer the broker as a process that can be relaunched:
+
+```toml
+[broker]
+command = "mads broker"
+relaunch = true
+```
+
 ## The ready key
 
 Beyond the schema Director already defines (`command`, `after`, `workdir`, `enabled`, `scale`,
@@ -98,8 +129,9 @@ mads up --crypto --keys_dir /etc/mads/keys
 files follow the same convention as every other **mads-*** executable (`<key_client>.key` and
 `.pub` for this probe's own identity, `<key_broker>.pub` for the broker it encrypts toward). They are
 deliberately *not* `director.toml` keys: the plan format is shared with Director's GUI, where
-every top-level table other than `[director]` is read as a process definition, and a per-process key would be
-repeated on every process that gates on the broker.
+every top-level table other than `[director]` (and an embedded `[broker]`) is read as a process definition,
+and a per-process key would be repeated on every process that gates on the broker. An embedded broker's
+own `crypto` key does not cover the probes either: pass **\-\-crypto** as well.
 
 The encryption mode has to match the broker's, and a mismatch is indistinguishable from a broker that
 never started -- a CURVE-secured broker drops a plain peer during the ZMTP handshake, and a plain broker
@@ -219,6 +251,16 @@ CI shape: bring up the plan, run until the `smoke-test` process exits, propagate
 mads-up --until-exit smoke-test --timeout 2m
 ```
 
+Run a broker and its agents from one file, with no separate **mads-broker**:
+
+```toml
+[broker]
+
+[logger]
+command = "mads logger"
+after = "broker"
+```
+
 Sanity-check a plan without starting anything:
 
 ```
@@ -236,7 +278,8 @@ The upstream bug tracker can be found at https://github.com/pbosetti/MADS/issues
 # FILES
 
 **director.toml**: the process plan, in the same format used by the bundled `mads-director` GUI and
-parsed by the same MadsCore code, plus the additive `ready` key described above.
+parsed by the same MadsCore code, plus the additive `ready` key and the embedded `[broker]` described
+above.
 
 # AUTHOR
 

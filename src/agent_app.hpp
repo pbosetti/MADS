@@ -18,7 +18,9 @@ Author(s): Paolo Bosetti, 2026
 #include "mads.hpp"
 #include "service_discovery.hpp"
 #include <cxxopts.hpp>
+#include <cerrno>
 #include <cstdlib>
+#include <cstring>
 #include <filesystem>
 #include <iostream>
 #include <nlohmann/json.hpp>
@@ -496,13 +498,18 @@ public:
     if (!this->restart()) {
       return false;
     }
-    auto cmd = std::string(MADS_PREFIX) + argv[0];
+    // The running binary, not argv[0]: that is "perf_assess" when started as
+    // `mads perf_assess`, but an absolute path under mads-director/mads up.
+    const std::string cmd = Mads::exec_path().string();
     out << "Restarting " << cmd << "..." << std::endl;
 #if defined(_WIN32)
-    _execvp(cmd.c_str(), argv);
+    _execv(cmd.c_str(), argv);
 #else
-    execvp(cmd.c_str(), argv);
+    execv(cmd.c_str(), argv);
 #endif
+    // Only reached when exec failed.
+    std::cerr << "Restart failed: cannot execute " << cmd << ": "
+              << std::strerror(errno) << std::endl;
     return true;
   }
 

@@ -1,7 +1,8 @@
 # Release v3.1.0
 
 This minor release lets the broker restart its whole fleet, turns the broker
-into a class that other software can embed, and gives the administrative
+into a class that other software can embed (mads-director and mads up now
+run one from `director.toml`), and gives the administrative
 topics a reserved `:` prefix. The rename changes what is on the wire: see
 *Compatibility*.
 
@@ -72,6 +73,26 @@ Each `Broker` owns its ZeroMQ context, so several can run in one process on
 different ports. A failure inside a broker stops that broker only, never the
 host process.
 
+### Embedded broker in mads-director and mads up
+
+A `[broker]` section **without** `command` in `director.toml` now runs the
+broker inside **mads-director** or **mads up**, with no separate
+**mads-broker** process. It starts before every process and stops after
+them, and `after = "broker"` still works. Its optional keys are `settings`,
+`section`, `room`, `crypto`, `keys_dir` and `retry_discovery`, as in the
+**mads-broker** options; an empty section uses the defaults. A `[broker]`
+with `command` is a process, as before, so existing files are unchanged.
+
+In **mads-director** the broker is the first row of the process list, with
+a panel to start, stop, restart, pause and resume it, restart the fleet, see
+its endpoints, traffic and log, and change its options for the session
+(**Copy TOML section** keeps them). See **mads-up**(1) and
+`src/gui/director/README.md`.
+
+`mads broker` as a process with `relaunch = true` stays the recommended
+setup, and the one the template writes: an embedded broker is never
+relaunched, and a crash in it ends the director or `mads up` with it.
+
 ## Fixes
 
 - **FSM agents could restart on data messages.** The `mads fsm` template
@@ -83,6 +104,10 @@ host process.
 - **`Agent::remote_control()` ignores malformed commands.** A `:control`
   message without a string `cmd` (e.g. `{}`) threw out of `receive()` and
   stopped any remote-controlled agent.
+- **Agents now come back after a restart command.** An agent started by an
+  absolute path (as **mads-director** and **mads up** do) tried to
+  re-execute `mads-<its path>`, failed, and exited 0. It now re-executes its
+  own binary.
 - **`mads doctor --graph-live`** no longer reports `:clocksync` as an
   undeclared subscription.
 - **mads-broker:** a settings socket that cannot be bound is reported

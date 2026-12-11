@@ -5,7 +5,7 @@
 //
 // Deliberately out of scope (documented, untestable in-process):
 // - print_parse_error_and_exit() calls std::exit(EXIT_FAILURE);
-// - restart_if_requested()'s true path calls execvp (replaces the process);
+// - restart_if_requested()'s true path calls execv (replaces the process);
 // - the --room branch performs real UDP service discovery.
 #include <catch2/catch_test_macros.hpp>
 
