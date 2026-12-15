@@ -8,7 +8,7 @@ add_library(mads_director_core STATIC
   platform_process_windows.cpp
 )
 target_include_directories(mads_director_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-target_link_libraries(mads_director_core PUBLIC MadsCore)
+target_link_libraries(mads_director_core PUBLIC MadsCore MadsMainDeps)
 target_compile_definitions(mads_director_core PUBLIC MADS_DIRECTOR_EXAMPLE_CONFIG)
 
 if(NOT DEFINED MADS_EXECUTABLE_PREFIX)
