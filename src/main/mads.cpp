@@ -287,7 +287,7 @@ void describe_release(const json &release, bool show_running = true) {
     cout << "You are running MADS " << style::bold << LIB_GIT_TAG
          << style::reset << endl;
   cout << "Latest ";
-  if (release["prerelease"])
+  if (release.value("prerelease", false))
     cout << fg::yellow << "pre-release ";
   else
     cout << "release ";
@@ -313,7 +313,8 @@ static void describe_release_compact(const json &release) {
 }
 
 // Fetch and parse a GitHub API endpoint as JSON, retrying up to n times on
-// transient errors. Returns std::nullopt if all attempts fail.
+// transient errors. Returns std::nullopt if all attempts fail, or at once on
+// a client error such as the rate limit, whose JSON body is not a release.
 static std::optional<json> github_get_json(
     const std::string &path,
     const std::vector<std::pair<std::string, std::string>> &queries,
@@ -326,7 +327,22 @@ static std::optional<json> github_get_json(
       for (auto const &[key, value] : queries)
         client.add_query_pair(key, value);
       client.set_user_agent("MADS" + Mads::version());
-      return json::parse(client.get().body);
+      const auto response = client.get();
+      if (response.status_code < 200 || response.status_code >= 300) {
+        const json error = json::parse(response.body, nullptr, false);
+        cerr << fg::red << "GitHub API error (HTTP " << response.status_code
+             << "): "
+             << (error.is_object()
+                     ? error.value("message", response.status_message)
+                     : response.status_message)
+             << fg::reset << endl;
+        if (response.status_code >= 500 && i < n) {
+          this_thread::sleep_for(chrono::milliseconds(500));
+          continue;
+        }
+        return std::nullopt;
+      }
+      return json::parse(response.body);
     } catch (const json::exception &e) {
       cerr << "Error fetching info, retry " << i << "/" << n << endl;
       cerr << "Error: " << e.what() << endl;
@@ -338,24 +354,25 @@ static std::optional<json> github_get_json(
   return std::nullopt;
 }
 
-void check_update(bool beta = false, size_t n = 3) {
+// False when GitHub could not be queried.
+bool check_update(bool beta = false, size_t n = 3) {
   // `mads beta`: list the beta pre-releases of the next version, i.e. the
   // vX.Y.Z-betaN releases with X.Y.Z newer than the latest stable release.
   if (beta) {
     auto latest =
         github_get_json("/repos/pbosetti/mads/releases/latest", {}, n);
     if (!latest)
-      return;
+      return false;
     const std::string latest_tag = latest->value("tag_name", "");
     auto releases = github_get_json("/repos/pbosetti/mads/releases",
                                     {{"per_page", "100"}}, n);
     if (!releases || !releases->is_array())
-      return;
+      return false;
     auto betas = Mads::detail::select_next_betas(*releases, latest_tag);
     if (betas.empty()) {
       cout << "No beta releases for the next version (latest stable release: "
            << latest_tag << ")." << endl;
-      return;
+      return true;
     }
     cout << "You are running MADS " << style::bold << LIB_GIT_TAG
          << style::reset << endl;
@@ -366,14 +383,14 @@ void check_update(bool beta = false, size_t n = 3) {
       cout << endl;
     }
     print_platform_legend();
-    return;
+    return true;
   }
 
   // `mads update`: report the latest stable release...
   auto latest =
       github_get_json("/repos/pbosetti/mads/releases/latest", {}, n);
   if (!latest)
-    return;
+    return false;
   describe_release(*latest);
 
   // ...then, in a second section, the latest pre-release if it was published
@@ -382,7 +399,7 @@ void check_update(bool beta = false, size_t n = 3) {
   auto releases =
       github_get_json("/repos/pbosetti/mads/releases", {{"per_page", "30"}}, n);
   if (!releases || !releases->is_array())
-    return;
+    return false;
   const std::string latest_published = latest->value("published_at", "");
   for (json const &rel : *releases) {
     if (rel.value("draft", false) || !rel.value("prerelease", false))
@@ -396,6 +413,7 @@ void check_update(bool beta = false, size_t n = 3) {
     }
     break;
   }
+  return true;
 }
 
 
@@ -747,11 +765,9 @@ int main(int argc, char **argv) {
     } else if (strncmp(argv[1], "ini", 3) == 0) {
       return Mads::Ini::run_cli(argc - 1, argv + 1);
     } else if (strncmp(argv[1], "update", 3) == 0) {
-      check_update(false);
-      return 0;
+      return check_update(false) ? 0 : 1;
     } else if (strncmp(argv[1], "beta", 3) == 0) {
-      check_update(true);
-      return 0;
+      return check_update(true) ? 0 : 1;
     } else if (strcmp(argv[1], "setup-python") == 0) {
       return setup_python(argc - 1, argv + 1);
     }
