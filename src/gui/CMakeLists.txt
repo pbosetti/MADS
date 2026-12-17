@@ -26,14 +26,17 @@ FetchContent_Declare(imgui
 FetchContent_Declare(imnodes
   GIT_REPOSITORY https://github.com/Nelarius/imnodes.git
   GIT_TAG 2d0c280b07b2f62b120034811cc6e41251673961 # master, 2026-10-18
+  GIT_SHALLOW TRUE
 )
 FetchContent_Declare(portable_file_dialogs
   GIT_REPOSITORY https://github.com/samhocevar/portable-file-dialogs.git
   GIT_TAG 0.1.0
+  GIT_SHALLOW TRUE
 )
 FetchContent_Declare(imgui_color_text_edit
   GIT_REPOSITORY https://github.com/goossens/ImGuiColorTextEdit.git
   GIT_TAG v1.92.9
+  GIT_SHALLOW TRUE
 )
 
 FetchContent_MakeAvailable(glfw)
@@ -164,6 +167,7 @@ set(MADS_DASH_INSTALL_COMPONENT MadsGui)
 FetchContent_Declare(mads_dashboard
   GIT_REPOSITORY https://github.com/MADS-NET/MADS_dashboard.git
   # a hash, not the tag: FetchContent does not refetch a moved tag
-  GIT_TAG v3.1.0
+  GIT_SHALLOW TRUE
+  GIT_TAG v3.1.1
 )
 FetchContent_MakeAvailable(mads_dashboard)
