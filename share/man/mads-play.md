@@ -35,14 +35,10 @@ warning naming how many records will be replayed.
 :  Bag file to replay. Required.
 
 **\-\-restamp**
-:  Best-effort rewrite of the **timestamp**/**timecode** fields to the current time before
-   republishing, for records whose payload is the legacy, header-less **[topic][snappy(json)]** frame
-   (the shape **Agent::publish()** emits whenever the payload ends up Snappy-compressed --
-   unconditionally under **compression = "snappy"**, or above ~256 bytes under the default
-   **compression = "auto"**). Every other field, and every other frame shape (an uncompressed small
-   JSON payload carrying a self-describing header, a MsgPack frame, or a blob's meta+bytes parts), is
-   republished byte-for-byte unchanged. This is a **mads-play**-only convenience built on top of
-   **publish_raw_message()**; it does not change what that function does for any other caller.
+:  Rewrite the **timestamp**/**timecode** fields of each data record (JSON or MsgPack, compressed or
+   not) to the current time before republishing. Every other field is unchanged. Blobs cannot be
+   rewritten: they are republished byte-for-byte, and the summary reports how many records kept their
+   recorded times.
 
 **\-l**, **\-\-loop**
 :  Replay the bag over and over until stopped (Ctrl-C). On every pass after the first, the

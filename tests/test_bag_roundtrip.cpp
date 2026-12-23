@@ -279,12 +279,9 @@ TEST_CASE("bag roundtrip: --restamp (Mads::Play::try_restamp) rewrites "
   mads_test::RunningGuard guard;
   const uint16_t record_port = 42710;
   auto pub = make_pub("rspub", record_port);
-  // try_restamp() only understands the legacy, header-less [topic][snappy
-  // (json)] frame (Agent::receive()'s own rule: a header-less frame is only
-  // ever emitted when the payload is Snappy-compressed). That happens
-  // unconditionally under Compression::Snappy, or only above ~256 bytes
-  // under the default Compression::Auto -- force it explicitly here so the
-  // test doesn't depend on the exact byte size of the stamped payload.
+  // Force the legacy, header-less [topic][snappy(json)] frame, which under
+  // the default Compression::Auto depends on the payload size. The
+  // self-describing frames have their own test below.
   pub->set_compression(Mads::Compression::Snappy);
   auto recorder = make_sub("rsrecorder", record_port, {""});
   warm_up_raw(*recorder,
@@ -324,6 +321,45 @@ TEST_CASE("bag roundtrip: --restamp (Mads::Play::try_restamp) rewrites "
   CHECK_FALSE(Mads::Play::try_restamp(plain));
   std::vector<std::string> multi_part = {"a", "b"};
   CHECK_FALSE(Mads::Play::try_restamp(multi_part));
+}
+
+TEST_CASE("bag roundtrip: try_restamp also rewrites self-describing "
+          "[header][payload] frames, but not blobs",
+          "[bag_roundtrip]") {
+  using namespace Mads::detail;
+  const std::string old_date = "2020-01-01T00:00:00.000+0000";
+  const nlohmann::json doc = {{"reading", 42},
+                              {"timecode", -1.0},
+                              {"timestamp", {{"$date", old_date}}}};
+  for (auto fmt : {Mads::WireFormat::Json, Mads::WireFormat::MsgPack}) {
+    for (auto comp : {Comp::None, Comp::Snappy}) {
+      std::string body = encode_payload(doc, fmt);
+      if (comp == Comp::Snappy) {
+        std::string compressed;
+        snappy::Compress(body.data(), body.size(), &compressed);
+        body = compressed;
+      }
+      const std::string header = make_wire_header(fmt, comp, false);
+      std::vector<std::string> parts = {header, body};
+      REQUIRE(Mads::Play::try_restamp(parts));
+      REQUIRE(parts.size() == 2);
+      CHECK(parts[0] == header);
+      nlohmann::json out;
+      bool is_blob = true;
+      REQUIRE(decode_raw_parts(parts, out, is_blob));
+      CHECK_FALSE(is_blob);
+      CHECK(out.at("reading") == 42);
+      CHECK(out.at("timestamp").at("$date") != old_date);
+      CHECK(out.at("timecode").get<double>() >= 0.0);
+    }
+  }
+
+  const std::vector<std::string> blob = {
+      make_wire_header(Mads::WireFormat::MsgPack, Comp::None, true),
+      encode_payload(doc, Mads::WireFormat::MsgPack), "bytes"};
+  auto parts = blob;
+  CHECK_FALSE(Mads::Play::try_restamp(parts));
+  CHECK(parts == blob);
 }
 
 // ---------------------------------------------------------------------------

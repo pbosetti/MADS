@@ -18,20 +18,13 @@ between the recorded timestamps of the records actually being replayed
 factor; without --rate, records are republished back-to-back as fast as
 possible.
 
---restamp is a narrow, opt-in convenience built on top of the raw
-publish_raw_message() primitive (it does not change that primitive, which
-stays a pure byte passthrough): for a record whose payload is the legacy,
-header-less [topic][snappy(json)] frame -- the shape Agent::publish() emits
-whenever the payload ends up Snappy-compressed, unconditionally under
-Compression::Snappy or above ~256 bytes under the default Compression::Auto
--- the recorded "timestamp"/"timecode" fields are replaced with fresh ones
-before republishing. Every other field, and every other frame shape (an
-uncompressed small JSON payload, which carries a self-describing header;
-MsgPack; or a blob's meta+bytes parts), is republished byte-for-byte
-unchanged. This is intentionally conservative: parsing the self-describing
-header format here would mean duplicating Agent::publish()'s internal wire
-framing outside of agent.cpp, which is not worth the fragility for a
-best-effort convenience flag.
+--restamp replaces the recorded "timestamp"/"timecode" fields of each data
+record with the current time before republishing. It is built on top of the
+raw publish_raw_message() primitive, which stays a pure byte passthrough.
+Both the legacy header-less frame and the self-describing JSON/MsgPack one
+are handled and re-encoded in their own format
+(Mads::Play::try_restamp()). Blobs and shared-memory references cannot be
+rewritten and keep their recorded times.
 
 --loop replays the bag again and again until stopped. On every pass after
 the first, the timestamp/timecode of each data record is moved forward by
@@ -66,7 +59,7 @@ int main(int argc, char *argv[]) {
   // clang-format off
   player.options()
     ("i,input", "Bag file to replay (required)", cxxopts::value<string>())
-    ("restamp", "Rewrite timestamp/timecode fields of plain JSON frames to now")
+    ("restamp", "Rewrite timestamp/timecode fields of data records to now")
     ("l,loop", "Replay the bag over and over, shifting timestamps/timecodes "
                "forward on each pass so they keep increasing")
     ("topics", "MQTT-style topic filter (repeatable); default replays every topic",
@@ -167,7 +160,7 @@ int main(int argc, char *argv[]) {
   // --loop: `pass` counts completed passes. A pass lasts `span_ns`: the
   // first-to-last record time of the first pass plus its mean gap, so the
   // seam between passes keeps the bag's cadence (and --rate's pacing).
-  size_t pass = 0, pass_records = 0, unshifted = 0;
+  size_t pass = 0, pass_records = 0, unshifted = 0, unstamped = 0;
   int64_t first_ts = 0, last_ts = 0, span_ns = 0;
   auto draw_progress = [&] {
     cerr << "\r\x1b[0KReplayed: " << fg::green << published << fg::reset
@@ -232,12 +225,14 @@ int main(int argc, char *argv[]) {
       last_due = due;
     }
 
-    if (restamp)
-      Mads::Play::try_restamp(rec.parts); // "now": monotonic on every pass
-    else if (pass > 0 &&
-             !Mads::Play::try_shift(rec.parts,
-                                    chrono::nanoseconds(span_ns * pass)))
+    if (restamp) { // "now": monotonic on every pass
+      if (!Mads::Play::try_restamp(rec.parts))
+        ++unstamped;
+    } else if (pass > 0 &&
+               !Mads::Play::try_shift(rec.parts,
+                                      chrono::nanoseconds(span_ns * pass))) {
       ++unshifted;
+    }
 
     player.publish_raw_message(rec.topic, rec.parts);
     ++published;
@@ -269,6 +264,11 @@ int main(int argc, char *argv[]) {
            << " schedule restarts after stalls over 1 s" << fg::reset;
     cout << endl;
   }
+  if (unstamped)
+    cout << fg::yellow << unstamped
+         << " records kept their recorded timestamp/timecode despite "
+            "--restamp (blobs, or no such fields)"
+         << fg::reset << endl;
   if (unshifted)
     cout << fg::yellow << unshifted
          << " records kept their recorded timestamp/timecode on later passes "

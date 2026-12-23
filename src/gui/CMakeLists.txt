@@ -168,6 +168,6 @@ FetchContent_Declare(mads_dashboard
   GIT_REPOSITORY https://github.com/MADS-NET/MADS_dashboard.git
   # a hash, not the tag: FetchContent does not refetch a moved tag
   GIT_SHALLOW TRUE
-  GIT_TAG v3.1.1
+  GIT_TAG v3.1.2
 )
 FetchContent_MakeAvailable(mads_dashboard)

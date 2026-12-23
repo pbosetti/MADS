@@ -1,13 +1,11 @@
 /*
  mads-play's --restamp helper.
 
- Rewrites the "timestamp"/"timecode" fields of a legacy, header-less
- [topic][snappy(json)] record part (a single Snappy-compressed JSON
- object -- the shape Agent::publish() emits whenever the payload ends up
- Snappy-compressed, see agent.cpp's WireHeader comment) to fresh values,
- leaving every other field, and every other frame shape (an uncompressed
- JSON payload carrying a self-describing header, MsgPack, or a blob's
- meta+bytes parts), byte-for-byte unchanged.
+ Rewrites the "timestamp"/"timecode" fields of a JSON data record to fresh
+ values, whether it is a legacy, header-less [topic][snappy(json)] frame or a
+ self-describing [topic][header][payload] one (JSON or MsgPack: what
+ Agent::publish() emits for payloads too small to compress). Every other
+ field, and blobs, are left unchanged.
 
  Header-only so it is directly unit-testable (tests/test_bag_roundtrip.cpp)
  without linking src/main/play.cpp's main(); mirrors the precedent of
@@ -73,16 +71,48 @@ bool edit_legacy_json(std::vector<std::string> &parts, Edit edit) {
 }
 
 /**
+ * @brief Applies `edit` (json& -> bool "changed") to the payload of a data
+ * record, re-encoding it in its own wire format. Handles the legacy
+ * header-less [snappy(json)] frame and the self-describing [header]
+ * [payload] frame (JSON or MsgPack, compressed or not), reusing the codecs
+ * of src/detail/wire_format.hpp. Blobs, shared-memory references and
+ * anything else are left untouched (false).
+ */
+template <typename Edit>
+bool edit_json(std::vector<std::string> &parts, Edit edit) {
+  using namespace Mads::detail;
+  WireHeader hdr;
+  if (parts.size() == 2 && parse_wire_header(parts[0], hdr)) {
+    if (hdr.has_blob)
+      return false; // blob or shm reference: no JSON payload to rewrite
+    nlohmann::json payload;
+    if (!decode_to_json(parts[1], hdr.format, hdr.compression, payload) ||
+        !payload.is_object() || !edit(payload))
+      return false;
+    std::string raw =
+        encode_payload(payload, static_cast<WireFormat>(hdr.format));
+    if (hdr.compression == static_cast<uint8_t>(Comp::Snappy)) {
+      std::string compressed;
+      snappy::Compress(raw.data(), raw.size(), &compressed);
+      raw = std::move(compressed);
+    }
+    parts[1] = std::move(raw);
+    return true;
+  }
+  return edit_legacy_json(parts, edit);
+}
+
+/**
  * @brief Best-effort --restamp rewrite of a raw record's parts, in place.
  *
  * @param parts The record's parts (as from BagRecord::parts /
  *   Agent::receive_raw_message()'s parts out-param), modified in place.
  * @return true if `parts` was rewritten, false if it was left untouched
- *   (more than one part, not valid JSON, or a JSON object without a
- *   "timestamp"/"timecode" field to rewrite).
+ *   (a blob, not decodable, or a payload without a "timestamp"/"timecode"
+ *   field to rewrite).
  */
 inline bool try_restamp(std::vector<std::string> &parts) {
-  return edit_legacy_json(parts, [](nlohmann::json &payload) {
+  return edit_json(parts, [](nlohmann::json &payload) {
     auto now = std::chrono::system_clock::now();
     bool touched = false;
     if (payload.contains("timestamp")) {
@@ -160,34 +190,11 @@ inline bool shift_times(nlohmann::json &payload,
 
 /**
  * @brief --loop helper: shifts the timestamp/timecode of a data record by
- * `offset`, re-encoding it in its own wire format. Handles the legacy
- * header-less [snappy(json)] frame and the self-describing [header]
- * [payload] frame (JSON or MsgPack, compressed or not), reusing the codecs
- * of src/detail/wire_format.hpp. Blobs, shared-memory references and
- * anything else are left untouched (false).
+ * `offset`. False if left untouched (see edit_json()).
  */
 inline bool try_shift(std::vector<std::string> &parts,
                       std::chrono::nanoseconds offset) {
-  using namespace Mads::detail;
-  WireHeader hdr;
-  if (parts.size() == 2 && parse_wire_header(parts[0], hdr)) {
-    if (hdr.has_blob)
-      return false; // blob or shm reference: no JSON payload to rewrite
-    nlohmann::json payload;
-    if (!decode_to_json(parts[1], hdr.format, hdr.compression, payload) ||
-        !payload.is_object() || !shift_times(payload, offset))
-      return false;
-    std::string raw =
-        encode_payload(payload, static_cast<WireFormat>(hdr.format));
-    if (hdr.compression == static_cast<uint8_t>(Comp::Snappy)) {
-      std::string compressed;
-      snappy::Compress(raw.data(), raw.size(), &compressed);
-      raw = std::move(compressed);
-    }
-    parts[1] = std::move(raw);
-    return true;
-  }
-  return edit_legacy_json(parts, [&](nlohmann::json &payload) {
+  return edit_json(parts, [&](nlohmann::json &payload) {
     return shift_times(payload, offset);
   });
 }
