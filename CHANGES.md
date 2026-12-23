@@ -1,4 +1,4 @@
-# Unreleased (after v3.1.1)
+# Release v3.1.2
 
 ## New features
 
