@@ -10,12 +10,24 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') && github.event_name != 'workflow_dispatch' }}
 
+# Compiler cache: a tag pushed after its commit's branch run has finished reuses
+# its objects (a tag run can read the caches of the default branch). The tag
+# changes the version in mads.hpp, so the files that include it are rebuilt.
+env:
+  CCACHE_DIR: ${{ github.workspace }}/.ccache
+  CCACHE_MAXSIZE: 500M
+  CMAKE_C_COMPILER_LAUNCHER: ccache
+  CMAKE_CXX_COMPILER_LAUNCHER: ccache
+
 jobs:
 
   # ── macOS universal (arm64 + x86_64) ──────────────────────────────────────
   build-macos:
     name: macOS (universal)
     runs-on: macos-latest
+    env:
+      # /usr/bin/c++ is a stub that does not change with the Xcode version
+      CCACHE_COMPILERCHECK: "%compiler% --version"
 
     steps:
       - uses: actions/checkout@v6
@@ -36,7 +48,7 @@ jobs:
         run: cmake --version
 
       - name: Install build tools
-        run: brew install ninja openssl@3
+        run: brew install ninja openssl@3 ccache
 
       - name: Cache FetchContent dependencies
         uses: actions/cache@v5
@@ -44,6 +56,13 @@ jobs:
           path: build/_deps
           key: deps-${{ runner.os }}-universal-${{ hashFiles('vendors/CMakeLists.txt') }}
           restore-keys: deps-${{ runner.os }}-universal-
+
+      - name: Cache compiled objects
+        uses: actions/cache@v6
+        with:
+          path: .ccache
+          key: ccache-macos-universal-${{ github.sha }}
+          restore-keys: ccache-macos-universal-
 
       - name: Configure
         run: |
@@ -56,6 +75,9 @@ jobs:
 
       - name: Build
         run: cmake --build build -j$(sysctl -n hw.logicalcpu)
+
+      - name: Compiler cache statistics
+        run: ccache -s
 
       - name: Package
         if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
@@ -91,7 +113,7 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y \
-            ninja-build clang \
+            ninja-build clang ccache \
             libssl-dev libsasl2-dev \
             libx11-dev \
             libxrandr-dev \
@@ -110,6 +132,13 @@ jobs:
           key: deps-linux-${{ matrix.arch }}-${{ hashFiles('vendors/CMakeLists.txt') }}
           restore-keys: deps-linux-${{ matrix.arch }}-
 
+      - name: Cache compiled objects
+        uses: actions/cache@v6
+        with:
+          path: .ccache
+          key: ccache-linux-${{ matrix.arch }}-${{ github.sha }}
+          restore-keys: ccache-linux-${{ matrix.arch }}-
+
       - name: Configure
         env:
           CC: clang
@@ -122,6 +151,9 @@ jobs:
 
       - name: Build
         run: cmake --build build -j$(nproc)
+
+      - name: Compiler cache statistics
+        run: ccache -s
 
       - name: Package
         if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
@@ -157,6 +189,19 @@ jobs:
       - name: Install OpenSSL
         run: choco install openssl --no-progress -y
 
+      - name: Install ccache
+        env:
+          CCACHE_VERSION: 4.14.4
+          CCACHE_SHA256: e3084bd3660319dd27d561edb95e33a926b11ca1617985ea50ed8a2ec24fe80e
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $name = "ccache-$env:CCACHE_VERSION-windows-x86_64"
+          $zip = "$env:RUNNER_TEMP\ccache.zip"
+          Invoke-WebRequest "https://github.com/ccache/ccache/releases/download/v$env:CCACHE_VERSION/$name.zip" -OutFile $zip
+          if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne $env:CCACHE_SHA256) { throw 'ccache: checksum mismatch' }
+          Expand-Archive $zip $env:RUNNER_TEMP
+          "$env:RUNNER_TEMP\$name" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+
       - name: Set up MSVC (amd64)
         uses: ilammy/msvc-dev-cmd@v1
         with:
@@ -169,6 +214,13 @@ jobs:
           key: deps-windows-amd64-${{ hashFiles('vendors/CMakeLists.txt') }}
           restore-keys: deps-windows-amd64-
 
+      - name: Cache compiled objects
+        uses: actions/cache@v6
+        with:
+          path: .ccache
+          key: ccache-windows-amd64-${{ github.sha }}
+          restore-keys: ccache-windows-amd64-
+
       - name: Configure
         run: >
           cmake -Bbuild
@@ -180,6 +232,9 @@ jobs:
 
       - name: Build
         run: cmake --build build -j $env:NUMBER_OF_PROCESSORS
+
+      - name: Compiler cache statistics
+        run: ccache -s
 
       - name: Add InnoSetup to PATH
         if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
