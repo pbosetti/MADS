@@ -1,3 +1,40 @@
+# Unreleased (after v3.1.1)
+
+## New features
+
+- **mads-dashboard updated to v3.1.2:**
+  - *XY curve* views show several curves: right-click another node with two
+    arrays and choose *Add to XY curve #N*.
+  - Two new example scripts, installed in `share/mads-dashboard/scripts`:
+    `window_stats.lua` (mean, std, min, max and rms over the timeline window)
+    and `timestep.lua` (sample-time statistics and mean rate of a topic).
+  - Scripts can read the timeline window as `dash.window_width`, in seconds
+    (0 when it is *all*). A run that reads it restarts when the window
+    changes. The bundled `siglua` is now v1.2.1.
+
+## Fixes
+
+- **`mads play --restamp` skipped small messages.** JSON payloads under 256
+  bytes, which are sent uncompressed by default, and all MsgPack ones silently
+  kept their recorded timestamp and timecode, so their topics were out of step
+  with the others. They are now restamped too. Blobs still cannot be: the final
+  summary reports how many records kept their recorded times. See
+  **mads-play**(1).
+- **mads-dashboard:** the pose axes of *XYZ* views keep their size on screen
+  while the trace moves.
+
+# Release v3.1.1
+
+- **The macOS installer is now a `.pkg`**, replacing the `.dmg`. It installs
+  for all users (`/usr/local`) or for the current user only (`~/usr/local`,
+  adding `~/usr/local/bin` to `PATH` in `~/.zprofile`, and in
+  `~/.bash_profile` if it exists). The command line utilities and the GUI
+  components are optional. The `.sh` and `.tar.gz` packages are unchanged.
+- **mads-dashboard updated to v3.1.1**, which pins its `siglua` library to
+  v1.1.1 instead of following its main branch.
+- **`THIRD_PARTY_LICENSES.md`** lists the third-party components of MADS, with
+  their versions and licenses.
+
 # Release v3.1.0
 
 This minor release lets the broker restart its whole fleet, turns the broker
