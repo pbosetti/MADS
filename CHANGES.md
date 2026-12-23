@@ -2,7 +2,7 @@
 
 ## New features
 
-- **mads-dashboard updated to v3.1.2:**
+- **mads-dashboard updated to v3.1.2.1:**
   - *XY curve* views show several curves: right-click another node with two
     arrays and choose *Add to XY curve #N*.
   - Two new example scripts, installed in `share/mads-dashboard/scripts`:
@@ -11,6 +11,7 @@
   - Scripts can read the timeline window as `dash.window_width`, in seconds
     (0 when it is *all*). A run that reads it restarts when the window
     changes. The bundled `siglua` is now v1.2.1.
+  - Scripts can accept multiple inputs. An example sript that calculates the difference between two signals is `share/mads-dashboard/scripts/difference.lua`. 
 
 ## Fixes
 
